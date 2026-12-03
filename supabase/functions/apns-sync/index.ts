@@ -187,6 +187,8 @@ async function handleProfilesWebhook(record: ProfileRow, oldRecord: Record<strin
     event = { type: "note", title: "New Drawing", body: `${senderName} sent you a drawing!`, route: "drawingboard" }
   } else if (record.drawing_started_at && record.drawing_started_at !== oldRecord.drawing_started_at) {
     event = { type: "drawing_started", title: `${senderName} is drawing`, body: "Tap to join them on the board", route: "drawingboard" }
+  } else if (record.latest_message && record.latest_message !== oldRecord.latest_message) {
+    event = { type: "note", title: `${senderName}`, body: record.latest_message, route: "home" }
   } else if (locationChanged(record as unknown as Record<string, unknown>, oldRecord)) {
     event = { type: "location" }
   }

@@ -119,8 +119,9 @@ struct Provider: TimelineProvider {
                 urlKey: WidgetDefaultsKey.partnerAvatarUrl
             )
 
+            let now = Date()
             let entry = SimpleEntry(
-                date: Date(),
+                date: now,
                 distance: distance,
                 noteImage: downloadedImage,
                 distanceUnit: distanceUnit,
@@ -136,14 +137,26 @@ struct Provider: TimelineProvider {
                 mapSnapshot: mapSnapshot,
                 partnerLocationUpdatedAt: partnerLocationUpdatedAt
             )
-            // Extra entries only re-date the same data so the "Updated Xh ago" label stays accurate.
-            let ageEntries = SimpleEntry.ageLabelChangeDates(after: entry.date, updatedAt: partnerLocationUpdatedAt)
+
+            // Schedule entries at midnight boundaries so "Days Together" increments without app launch.
+            let midnightEntries = Self.midnightRefreshDates(after: now, limit: 7)
+                .map { date -> SimpleEntry in
+                    var refreshed = entry
+                    refreshed.date = date
+                    return refreshed
+                }
+
+            // Extra entries for "Updated Xh ago" label accuracy on distance widgets.
+            let ageEntries = SimpleEntry.ageLabelChangeDates(after: now, updatedAt: partnerLocationUpdatedAt)
                 .map { date -> SimpleEntry in
                     var aged = entry
                     aged.date = date
                     return aged
                 }
-            completion(Timeline(entries: [entry] + ageEntries, policy: .never))
+
+            // Merge and sort all scheduled entries, then use .atEnd so iOS refreshes after the last one.
+            let allEntries = ([entry] + midnightEntries + ageEntries).sorted { $0.date < $1.date }
+            completion(Timeline(entries: allEntries, policy: .atEnd))
         }
     }
 
@@ -214,6 +227,21 @@ struct Provider: TimelineProvider {
         }
 
         return nil
+    }
+
+    /// Returns dates at local midnight for the next `limit` days, so widgets can refresh at day boundaries.
+    private static func midnightRefreshDates(after date: Date, limit: Int) -> [Date] {
+        var calendar = Calendar.current
+        calendar.timeZone = .current
+        guard let startOfTomorrow = calendar.nextDate(
+            after: date,
+            matching: DateComponents(hour: 0, minute: 0, second: 0),
+            matchingPolicy: .nextTime
+        ) else { return [] }
+
+        return (0..<limit).compactMap { offset in
+            calendar.date(byAdding: .day, value: offset, to: startOfTomorrow)
+        }
     }
 }
 

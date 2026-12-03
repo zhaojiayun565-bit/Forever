@@ -3,6 +3,7 @@ import Observation
 import Supabase
 import SwiftUI
 import UIKit
+import WidgetKit
 import os
 
 /// Owns the shared drawing board's state and Supabase sync.
@@ -298,6 +299,12 @@ final class DrawingBoardManager {
                     authorId: currentUserId,
                     imageUrl: archiveUrl
                 )
+            }
+
+            // Update our own widget immediately so we see the sent drawing reflected.
+            if var writer = WidgetDefaultsWriter() {
+                writer.set(noteUrl, forKey: WidgetDefaultsKey.partnerNoteUrl, affects: [WidgetKind.drawing])
+                writer.reload()
             }
 
             showToast(String(localized: "Sent to \(partnerName)'s widget"))

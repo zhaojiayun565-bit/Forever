@@ -28,7 +28,8 @@ final class DailyQuestionViewModel {
         realtimeObserverToken = nil
     }
 
-    /// Fetches today's question and answer row, then starts Realtime listening.
+    /// Fetches the current daily question and answer row, then starts Realtime listening.
+    /// The current question is the oldest unanswered one; it stays until both partners answer.
     func load(couple: Couple?, currentUserId: UUID?) async {
         await stopRealtime()
 
@@ -46,8 +47,26 @@ final class DailyQuestionViewModel {
         defer { isLoading = false }
 
         do {
-            let pool = try await supabase.fetchDailyQuestions()
-            question = DailyQuestionSelector.todaysQuestion(from: pool, coupleId: couple.id)
+            // Fetch all daily questions and answered ones in parallel.
+            async let poolTask = supabase.fetchDailyQuestions()
+            async let answersTask = supabase.fetchCoupleAnswers(coupleId: couple.id)
+
+            let pool = try await poolTask
+            let allAnswers = try await answersTask
+
+            // A question is "answered" (revealed) when both partners responded.
+            let answeredIds = Set(
+                allAnswers
+                    .filter { $0.isRevealed }
+                    .compactMap { answer in pool.first { $0.id == answer.questionId }?.id }
+            )
+
+            question = DailyQuestionSelector.currentQuestion(
+                from: pool,
+                answeredQuestionIds: answeredIds,
+                coupleId: couple.id
+            )
+
             if let questionId = question?.id {
                 answer = try await supabase.fetchCoupleAnswer(
                     coupleId: couple.id,

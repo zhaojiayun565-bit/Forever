@@ -21,9 +21,39 @@ enum AnswerRevealState: Equatable {
     case revealed
 }
 
-/// Picks the same daily question for both partners using a deterministic hash.
+/// Picks the same daily question for both partners.
 enum DailyQuestionSelector {
-    /// Returns today's question from the daily pool for a couple.
+    /// Returns the current daily question: the oldest unanswered one, or falls back to rotation if all are answered.
+    /// - Parameters:
+    ///   - pool: All daily questions.
+    ///   - answeredQuestionIds: Question IDs where both partners have answered (revealed).
+    ///   - coupleId: The couple's ID (used for deterministic fallback rotation).
+    ///   - date: Current date (used for deterministic fallback rotation).
+    static func currentQuestion(
+        from pool: [Question],
+        answeredQuestionIds: Set<UUID>,
+        coupleId: UUID,
+        date: Date = .now
+    ) -> Question? {
+        guard !pool.isEmpty else { return nil }
+        let sorted = pool.sorted { $0.id.uuidString < $1.id.uuidString }
+
+        // Pick the first (oldest by stable sort) unanswered question.
+        if let unanswered = sorted.first(where: { !answeredQuestionIds.contains($0.id) }) {
+            return unanswered
+        }
+
+        // All questions answered — rotate through the pool deterministically by date.
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        let dateKey = formatter.string(from: date)
+        let seed = coupleId.uuidString.lowercased() + dateKey
+        let index = Int(stableHash(seed) % UInt64(sorted.count))
+        return sorted[index]
+    }
+
+    /// Legacy selector that rotates daily regardless of answer state (used by category pacing).
     static func todaysQuestion(
         from pool: [Question],
         coupleId: UUID,

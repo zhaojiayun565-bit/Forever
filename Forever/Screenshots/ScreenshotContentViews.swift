@@ -282,43 +282,34 @@ struct ScreenshotDistanceView: View {
                 .ignoresSafeArea()
                 
                 VStack(spacing: 0) {
-                    Spacer().frame(height: 80)
+                    Spacer().frame(height: 100)
                     
-                    // Large distance widget prominently displayed
+                    // Medium Distance widget - prominently displayed and scaled up
                     ScreenshotDistanceWidgetPreview(family: .systemMedium)
-                        .frame(width: 358, height: 170)
-                        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                        .shadow(color: .black.opacity(0.3), radius: 20, x: 0, y: 10)
-                    
-                    Spacer().frame(height: 50)
-                    
-                    // Distance highlight text
-                    VStack(spacing: 8) {
-                        Text("3,360 km")
-                            .font(.system(size: 64, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                        Text("apart right now")
-                            .font(.system(size: 22, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.7))
-                    }
+                        .frame(width: 380, height: 180)
+                        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                        .shadow(color: .black.opacity(0.4), radius: 25, x: 0, y: 12)
                     
                     Spacer()
                     
-                    // Lock Screen section
-                    VStack(spacing: 20) {
-                        // Lock screen time
+                    // Lock Screen section with time and Connected Distance widget
+                    VStack(spacing: 16) {
+                        // Lock screen time display
                         VStack(spacing: 2) {
                             Text("9:41")
-                                .font(.system(size: 72, weight: .light, design: .rounded))
+                                .font(.system(size: 76, weight: .light, design: .rounded))
                                 .foregroundStyle(.white)
+                            Text("Friday, December 4")
+                                .font(.system(size: 20, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.8))
                         }
                         
-                        // Connected Distance lock screen widget
+                        // Connected Distance lock screen widget - scaled up
                         ScreenshotDistanceLockScreenWidgetPreview()
-                            .frame(width: 180, height: 58)
-                            .background(.ultraThinMaterial.opacity(0.8), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .frame(width: 200, height: 68)
+                            .background(.ultraThinMaterial.opacity(0.85), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     }
-                    .padding(.bottom, 100)
+                    .padding(.bottom, 120)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -330,13 +321,16 @@ struct ScreenshotDistanceView: View {
 // MARK: - Screen 4: Map with Memories
 
 struct ScreenshotMapView: View {
-    // Center on Canada to show Toronto (east), Vancouver (west), and Banff (middle)
-    // Latitude: ~49 for Vancouver/Banff, ~44 for Toronto - center around 47
-    // Longitude: -79 for Toronto, -123 for Vancouver, -115 for Banff - center around -100
+    // Center on Canada to show all 3 pins comfortably:
+    // - Toronto (High Park): lat 43.65, lon -79.46
+    // - Vancouver (Stanley Park): lat 49.30, lon -123.14  
+    // - Banff: lat 51.18, lon -115.57
+    // Center: lat ~48, lon ~-100 (shifted west to give Vancouver more margin)
+    // Span: needs to cover lon -124 to -78 (46 degrees) and lat 43 to 52 (9 degrees)
     @State private var position: MapCameraPosition = .region(
         MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 49.0, longitude: -100.0),
-            span: MKCoordinateSpan(latitudeDelta: 15, longitudeDelta: 50)
+            center: CLLocationCoordinate2D(latitude: 48.0, longitude: -100.0),
+            span: MKCoordinateSpan(latitudeDelta: 16, longitudeDelta: 58)
         )
     )
     
@@ -560,33 +554,13 @@ struct ScreenshotQuestionView: View {
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     
-                    // The Daily Spark category card
-                    HStack(spacing: 16) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("The Daily Spark")
-                                .font(ForeverFont.header(.headline))
-                                .foregroundStyle(.primary)
-                            
-                            Text("A new question every day to keep you connected")
-                                .font(ForeverFont.subheader(.subheadline))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                            
-                            Text("23/30 revealed")
-                                .font(ForeverFont.caption())
-                                .foregroundStyle(QuestionsTheme.accent)
-                        }
-                        
-                        Spacer()
-                        
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
-                    .padding(20)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .shadow(color: .black.opacity(0.04), radius: 12, x: 0, y: 6)
+                    // The Daily Spark category card (real category)
+                    ScreenshotCategoryCard(
+                        title: "The Daily Spark",
+                        description: "Light and fun questions to keep the connection strong every day.",
+                        progress: "23/365 revealed",
+                        iconName: "sparkles"
+                    )
                     
                     // Revealed daily question
                     DailyQuestionCard(
@@ -599,17 +573,19 @@ struct ScreenshotQuestionView: View {
                         onAnswerTapped: {}
                     )
                     
-                    // Additional category cards to fill the screen
+                    // Real categories from the app
                     ScreenshotCategoryCard(
-                        title: "Getting to Know You",
-                        description: "Light questions to learn more about each other",
-                        progress: "12/15 revealed"
+                        title: "Deep Dive",
+                        description: "Explore your relationship, values, and dreams together.",
+                        progress: "4/10 revealed",
+                        iconName: "heart.text.square"
                     )
                     
                     ScreenshotCategoryCard(
-                        title: "Dreams & Goals",
-                        description: "Share your hopes for the future together",
-                        progress: "8/20 revealed"
+                        title: "Would You Rather",
+                        description: "Quick, fun, and sometimes ridiculous choices.",
+                        progress: "7/10 revealed",
+                        iconName: "arrow.left.arrow.right"
                     )
                 }
                 .padding(20)
@@ -624,6 +600,7 @@ struct ScreenshotCategoryCard: View {
     let title: String
     let description: String
     let progress: String
+    var iconName: String? = nil
     
     var body: some View {
         HStack(spacing: 16) {

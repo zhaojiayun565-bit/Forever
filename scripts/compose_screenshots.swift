@@ -6,9 +6,6 @@
 //  Composites raw app screenshots into the Night Heart framed format for App Store.
 //  Usage: swift compose_screenshots.swift <input_dir> <output_dir>
 //
-//  Expects raw screenshots named: 01-us.png, 02-widgets.png, etc.
-//  Outputs: 01-every-day-counts.png, 02-widgets.png, etc.
-//
 
 import AppKit
 import CoreGraphics
@@ -21,12 +18,12 @@ import UniformTypeIdentifiers
 let outputWidth: CGFloat = 1320
 let outputHeight: CGFloat = 2868
 
-// Device frame sizing (80-84% of canvas width)
+// Device frame sizing (82% of canvas width)
 let deviceFrameWidthRatio: CGFloat = 0.82
 let deviceCornerRadius: CGFloat = 55
-let deviceBezelWidth: CGFloat = 14
-let deviceBezelColor = NSColor(white: 0.06, alpha: 1.0)
-let deviceInnerBorderColor = NSColor(white: 0.18, alpha: 0.5)
+let deviceBezelWidth: CGFloat = 16
+let deviceBezelColor = NSColor(white: 0.03, alpha: 1.0)
+let deviceInnerBorderColor = NSColor(white: 0.25, alpha: 0.6)
 
 // Night Heart gradient colors (top to bottom)
 let gradientTop = NSColor(red: 0x12/255.0, green: 0x0A/255.0, blue: 0x24/255.0, alpha: 1.0)
@@ -34,7 +31,7 @@ let gradientMid = NSColor(red: 0x1F/255.0, green: 0x0F/255.0, blue: 0x38/255.0, 
 let gradientBottom = NSColor(red: 0x47/255.0, green: 0x1A/255.0, blue: 0x3D/255.0, alpha: 1.0)
 
 // Pink glow color
-let glowColor = NSColor(red: 0xFF/255.0, green: 0x73/255.0, blue: 0x9E/255.0, alpha: 0.3)
+let glowColor = NSColor(red: 0xFF/255.0, green: 0x73/255.0, blue: 0x9E/255.0, alpha: 0.35)
 
 // Text colors
 let headlineColor = NSColor.white
@@ -46,8 +43,7 @@ let subheadFontSize: CGFloat = 52
 
 // Layout
 let topMargin: CGFloat = 140
-let textToDeviceGap: CGFloat = 60
-let bottomMargin: CGFloat = -40 // Negative allows slight bleed off bottom
+let textToDeviceGap: CGFloat = 50
 
 // MARK: - Screenshot Data
 
@@ -84,17 +80,18 @@ func createGradientBackground(context: CGContext, width: CGFloat, height: CGFloa
         return
     }
     
-    // Draw from top to bottom (in standard coordinates: high Y to low Y)
+    // In CG coords: Y=0 is bottom, Y=height is top
+    // We want gradientTop at top (high Y) and gradientBottom at bottom (low Y)
     context.drawLinearGradient(
         gradient,
-        start: CGPoint(x: width / 2, y: height),
-        end: CGPoint(x: width / 2, y: 0),
+        start: CGPoint(x: width / 2, y: height),  // top
+        end: CGPoint(x: width / 2, y: 0),          // bottom
         options: []
     )
 }
 
 func drawHeartGlow(context: CGContext, centerX: CGFloat, centerY: CGFloat) {
-    let glowRadius: CGFloat = 500
+    let glowRadius: CGFloat = 550
     
     let colorSpace = CGColorSpaceCreateDeviceRGB()
     let colors = [
@@ -117,81 +114,46 @@ func drawHeartGlow(context: CGContext, centerX: CGFloat, centerY: CGFloat) {
     )
 }
 
-func drawTextWithNSString(context: CGContext, text: String, font: NSFont, color: NSColor, maxWidth: CGFloat, centerX: CGFloat, topY: CGFloat) -> CGFloat {
-    let paragraphStyle = NSMutableParagraphStyle()
-    paragraphStyle.alignment = .center
-    paragraphStyle.lineBreakMode = .byWordWrapping
-    
-    let attributes: [NSAttributedString.Key: Any] = [
-        .font: font,
-        .foregroundColor: color,
-        .paragraphStyle: paragraphStyle
-    ]
-    
-    let attributedString = NSAttributedString(string: text, attributes: attributes)
-    
-    // Calculate bounding rect
-    let boundingRect = attributedString.boundingRect(
-        with: CGSize(width: maxWidth, height: .greatestFiniteMagnitude),
-        options: [.usesLineFragmentOrigin, .usesFontLeading],
-        context: nil
-    )
-    
-    // Draw using NSStringDrawing (handles coordinate system properly)
-    let drawRect = CGRect(
-        x: centerX - maxWidth / 2,
-        y: topY,
-        width: maxWidth,
-        height: boundingRect.height
-    )
-    
-    // Save graphics state and use NSGraphicsContext
-    NSGraphicsContext.saveGraphicsState()
-    let nsContext = NSGraphicsContext(cgContext: context, flipped: true)
-    NSGraphicsContext.current = nsContext
-    
-    attributedString.draw(with: drawRect, options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
-    
-    NSGraphicsContext.restoreGraphicsState()
-    
-    return boundingRect.height
-}
-
 func drawDeviceFrame(context: CGContext, screenshot: CGImage, deviceRect: CGRect) {
     let outerCornerRadius = deviceCornerRadius + deviceBezelWidth
     
-    // Draw shadow first (behind everything)
+    // Calculate bezel rect (larger than device rect)
+    let bezelRect = deviceRect.insetBy(dx: -deviceBezelWidth, dy: -deviceBezelWidth)
+    
+    // Draw shadow first
     context.saveGState()
-    let shadowRect = deviceRect.insetBy(dx: -deviceBezelWidth, dy: -deviceBezelWidth)
-    let shadowPath = CGPath(roundedRect: shadowRect, cornerWidth: outerCornerRadius, cornerHeight: outerCornerRadius, transform: nil)
-    context.setShadow(offset: CGSize(width: 0, height: -25), blur: 50, color: NSColor(white: 0, alpha: 0.5).cgColor)
+    let shadowPath = CGPath(roundedRect: bezelRect, cornerWidth: outerCornerRadius, cornerHeight: outerCornerRadius, transform: nil)
+    context.setShadow(offset: CGSize(width: 0, height: -30), blur: 60, color: NSColor(white: 0, alpha: 0.6).cgColor)
     context.setFillColor(deviceBezelColor.cgColor)
     context.addPath(shadowPath)
     context.fillPath()
     context.restoreGState()
     
-    // Draw bezel (outer frame)
-    let bezelRect = deviceRect.insetBy(dx: -deviceBezelWidth, dy: -deviceBezelWidth)
+    // Draw bezel (outer dark frame)
     let bezelPath = CGPath(roundedRect: bezelRect, cornerWidth: outerCornerRadius, cornerHeight: outerCornerRadius, transform: nil)
     context.setFillColor(deviceBezelColor.cgColor)
     context.addPath(bezelPath)
     context.fillPath()
     
-    // Draw screenshot inside the frame
+    // Clip to inner rounded rect and draw screenshot
     let screenPath = CGPath(roundedRect: deviceRect, cornerWidth: deviceCornerRadius, cornerHeight: deviceCornerRadius, transform: nil)
     context.saveGState()
     context.addPath(screenPath)
     context.clip()
     
-    // Flip the image drawing since CGContext has Y going up but we want standard image orientation
-    context.translateBy(x: 0, y: deviceRect.maxY + deviceRect.minY)
-    context.scaleBy(x: 1, y: -1)
+    // Draw screenshot with correct orientation
+    // CGImage has origin at TOP-LEFT in image coordinates
+    // CG context has origin at BOTTOM-LEFT
+    // context.draw places image's (0,0) at rect's (minX, minY) which is bottom-left of rect
+    // This causes the image to appear upside-down
+    
+    // TEST: Draw without any transform to verify baseline
     context.draw(screenshot, in: deviceRect)
     context.restoreGState()
     
-    // Draw subtle inner border on the screen
+    // Draw subtle inner border
     context.setStrokeColor(deviceInnerBorderColor.cgColor)
-    context.setLineWidth(1.5)
+    context.setLineWidth(2)
     context.addPath(screenPath)
     context.strokePath()
 }
@@ -220,14 +182,12 @@ func composeScreenshot(info: ScreenshotInfo, inputDir: String, outputDir: String
         return false
     }
     
-    // CoreGraphics has Y=0 at bottom. We'll work in that coordinate system.
-    // "top" of the image visually = high Y values
-    // "bottom" of the image visually = low Y values
+    // CoreGraphics coordinate system: Y=0 at bottom, Y=height at top
     
     // 1. Draw gradient background
     createGradientBackground(context: context, width: outputWidth, height: outputHeight)
     
-    // 2. Calculate text dimensions
+    // 2. Calculate text dimensions for layout
     let textMaxWidth = outputWidth * 0.88
     
     let headlineFont = NSFont(name: "GillSans-SemiBold", size: headlineFontSize) 
@@ -235,7 +195,6 @@ func composeScreenshot(info: ScreenshotInfo, inputDir: String, outputDir: String
     let subheadFont = NSFont(name: "GillSans", size: subheadFontSize) 
         ?? NSFont.systemFont(ofSize: subheadFontSize)
     
-    // Measure text heights
     let headlineAttrs: [NSAttributedString.Key: Any] = [.font: headlineFont]
     let subheadAttrs: [NSAttributedString.Key: Any] = [.font: subheadFont]
     
@@ -260,54 +219,78 @@ func composeScreenshot(info: ScreenshotInfo, inputDir: String, outputDir: String
     let screenshotAspect = CGFloat(screenshot.height) / CGFloat(screenshot.width)
     let deviceFrameHeight = deviceFrameWidth * screenshotAspect
     
-    // Layout: text at top, device below it, possibly bleeding off bottom
-    // Visual top Y (in CG coords) = outputHeight - topMargin
-    let textTopY = outputHeight - topMargin - totalTextHeight
-    let deviceTopY = textTopY - textToDeviceGap
+    // Layout (in CG coordinates where Y=0 is bottom):
+    // - Text at top (high Y values)
+    // - Device below text (lower Y values)
+    
+    // Text bottom edge (in CG coords) = outputHeight - topMargin - totalTextHeight
+    let textBottomY = outputHeight - topMargin - totalTextHeight
+    
+    // Device top edge = text bottom - gap
+    let deviceTopY = textBottomY - textToDeviceGap
+    // Device bottom edge
     let deviceBottomY = deviceTopY - deviceFrameHeight
     
-    // Device rect (in CG coordinates, Y is bottom of rect)
+    // Device rect (y is the bottom edge in CG coords)
     let deviceX = (outputWidth - deviceFrameWidth) / 2
     let deviceRect = CGRect(x: deviceX, y: deviceBottomY, width: deviceFrameWidth, height: deviceFrameHeight)
     
-    // 4. Draw pink glow behind device (centered on upper portion of device)
-    let glowCenterY = deviceRect.midY + deviceFrameHeight * 0.15
+    // 4. Draw pink glow behind device (centered on upper portion)
+    let glowCenterY = deviceRect.midY + deviceFrameHeight * 0.2
     drawHeartGlow(context: context, centerX: outputWidth / 2, centerY: glowCenterY)
     
     // 5. Draw device with bezel and shadow
     drawDeviceFrame(context: context, screenshot: screenshot, deviceRect: deviceRect)
     
-    // 6. Draw text (need to flip for proper text rendering)
-    // We'll use a flipped coordinate approach for text
-    context.saveGState()
-    context.translateBy(x: 0, y: outputHeight)
-    context.scaleBy(x: 1, y: -1)
-    // Now Y=0 is at TOP, increasing downward (standard "flipped" coordinates)
+    // 6. Draw text using NSGraphicsContext (handles coordinate transforms properly)
+    // We need to work in a flipped coordinate system for text
+    NSGraphicsContext.saveGraphicsState()
+    let nsContext = NSGraphicsContext(cgContext: context, flipped: false)
+    NSGraphicsContext.current = nsContext
     
-    // In flipped coords: topMargin from top
-    let flippedHeadlineY = topMargin
-    _ = drawTextWithNSString(
-        context: context,
-        text: info.headline,
-        font: headlineFont,
-        color: headlineColor,
-        maxWidth: textMaxWidth,
-        centerX: outputWidth / 2,
-        topY: flippedHeadlineY
+    // For text in CG (non-flipped) coords:
+    // We draw text at (x, y) where y is the BOTTOM of the text box
+    
+    // Headline: draw so its top is at outputHeight - topMargin
+    // In CG coords, we specify the bottom of the text rect
+    let headlineY = outputHeight - topMargin - headlineRect.height
+    let headlineDrawRect = CGRect(
+        x: (outputWidth - textMaxWidth) / 2,
+        y: headlineY,
+        width: textMaxWidth,
+        height: headlineRect.height
     )
     
-    let flippedSubheadY = flippedHeadlineY + headlineRect.height + 20
-    _ = drawTextWithNSString(
-        context: context,
-        text: info.subhead,
-        font: subheadFont,
-        color: subheadColor,
-        maxWidth: textMaxWidth,
-        centerX: outputWidth / 2,
-        topY: flippedSubheadY
+    let headlineParagraph = NSMutableParagraphStyle()
+    headlineParagraph.alignment = .center
+    let headlineDrawAttrs: [NSAttributedString.Key: Any] = [
+        .font: headlineFont,
+        .foregroundColor: headlineColor,
+        .paragraphStyle: headlineParagraph
+    ]
+    let headlineDrawString = NSAttributedString(string: info.headline, attributes: headlineDrawAttrs)
+    headlineDrawString.draw(in: headlineDrawRect)
+    
+    // Subhead: 20px below headline
+    let subheadY = headlineY - 20 - subheadRect.height
+    let subheadDrawRect = CGRect(
+        x: (outputWidth - textMaxWidth) / 2,
+        y: subheadY,
+        width: textMaxWidth,
+        height: subheadRect.height
     )
     
-    context.restoreGState()
+    let subheadParagraph = NSMutableParagraphStyle()
+    subheadParagraph.alignment = .center
+    let subheadDrawAttrs: [NSAttributedString.Key: Any] = [
+        .font: subheadFont,
+        .foregroundColor: subheadColor,
+        .paragraphStyle: subheadParagraph
+    ]
+    let subheadDrawString = NSAttributedString(string: info.subhead, attributes: subheadDrawAttrs)
+    subheadDrawString.draw(in: subheadDrawRect)
+    
+    NSGraphicsContext.restoreGraphicsState()
     
     // 7. Create output image
     guard let outputImage = context.makeImage() else {
@@ -340,8 +323,6 @@ func main() {
     
     guard args.count >= 3 else {
         print("Usage: swift compose_screenshots.swift <input_dir> <output_dir>")
-        print("  input_dir:  Directory containing raw screenshots (01-us.png, etc.)")
-        print("  output_dir: Directory for framed output images")
         exit(1)
     }
     

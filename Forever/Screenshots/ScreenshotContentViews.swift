@@ -328,102 +328,37 @@ struct ScreenshotDistanceView: View {
 // MARK: - Screen 4: Map with Memories
 
 struct ScreenshotMapView: View {
+    // Toronto area region - all pins within ~0.7 lat x 0.4 lon
+    // High Park: 43.6465, -79.4637
+    // Toronto Island: 43.6205, -79.3782
+    // Niagara Falls: 43.0896, -79.0849
+    // Scarborough Bluffs: 43.7114, -79.2314
+    // Center shifted south to include Niagara label, span increased
+    @State private var position: MapCameraPosition = .region(
+        MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: 43.38, longitude: -79.28),
+            span: MKCoordinateSpan(latitudeDelta: 0.95, longitudeDelta: 0.60)
+        )
+    )
+    
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            // Use UIKit MKMapView for full camera control
-            ScreenshotMKMapView()
-                .ignoresSafeArea()
+            Map(position: $position, interactionModes: []) {
+                // Memory pins - Toronto area locations
+                ForEach(ScreenshotSampleData.sampleMemories()) { memory in
+                    Annotation("", coordinate: memory.coordinate) {
+                        ScreenshotMapPin(note: memory.note)
+                    }
+                }
+            }
+            .mapStyle(.standard(elevation: .realistic))
+            .ignoresSafeArea()
             
             // FAB button
             MemoryMapFABButton(accent: .pink) {}
                 .padding(.trailing, 24)
                 .padding(.bottom, 100)
         }
-    }
-}
-
-// UIKit-based map view with full camera control
-struct ScreenshotMKMapView: UIViewRepresentable {
-    func makeUIView(context: Context) -> MKMapView {
-        let mapView = MKMapView()
-        mapView.mapType = .standard
-        mapView.isScrollEnabled = false
-        mapView.isZoomEnabled = false
-        mapView.isRotateEnabled = false
-        mapView.isPitchEnabled = false
-        mapView.showsCompass = false
-        mapView.showsScale = false
-        
-        // Add annotations for all memories first
-        for memory in ScreenshotSampleData.sampleMemories() {
-            let annotation = ScreenshotMapAnnotation(memory: memory)
-            mapView.addAnnotation(annotation)
-        }
-        
-        mapView.delegate = context.coordinator
-        
-        // Use MKMapCamera with a specific altitude to control zoom
-        // Need to fit Vancouver (-123), Banff (-116), Toronto (-79) with margins
-        // This altitude showed pins before, center slightly west to include Vancouver
-        let center = CLLocationCoordinate2D(latitude: 49.0, longitude: -100.0)
-        let camera = MKMapCamera(lookingAtCenter: center, fromDistance: 5_500_000, pitch: 0, heading: 0)
-        mapView.setCamera(camera, animated: false)
-        
-        return mapView
-    }
-    
-    func updateUIView(_ mapView: MKMapView, context: Context) {
-        // Don't update - keep the initial camera
-    }
-    
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
-    
-    class Coordinator: NSObject, MKMapViewDelegate {
-        func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-            guard let screenshotAnnotation = annotation as? ScreenshotMapAnnotation else {
-                return nil
-            }
-            
-            let identifier = "ScreenshotPin"
-            var annotationView = mapView.dequeueReusableAnnotationView(withIdentifier: identifier)
-            
-            if annotationView == nil {
-                annotationView = MKAnnotationView(annotation: annotation, reuseIdentifier: identifier)
-            } else {
-                annotationView?.annotation = annotation
-            }
-            
-            // Create the pin view using SwiftUI
-            let pinView = ScreenshotMapPin(note: screenshotAnnotation.memory.note)
-            let hostingController = UIHostingController(rootView: pinView)
-            hostingController.view.backgroundColor = .clear
-            
-            // Force layout
-            let size = hostingController.sizeThatFits(in: CGSize(width: 300, height: 100))
-            hostingController.view.frame = CGRect(origin: .zero, size: size)
-            
-            // Remove old subviews and add new one
-            annotationView?.subviews.forEach { $0.removeFromSuperview() }
-            annotationView?.addSubview(hostingController.view)
-            annotationView?.frame = CGRect(origin: .zero, size: size)
-            annotationView?.centerOffset = CGPoint(x: 0, y: -size.height / 2)
-            
-            return annotationView
-        }
-    }
-}
-
-class ScreenshotMapAnnotation: NSObject, MKAnnotation {
-    let memory: CoupleMemory
-    
-    var coordinate: CLLocationCoordinate2D {
-        memory.coordinate
-    }
-    
-    init(memory: CoupleMemory) {
-        self.memory = memory
     }
 }
 

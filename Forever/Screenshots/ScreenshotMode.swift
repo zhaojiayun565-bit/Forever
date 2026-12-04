@@ -56,13 +56,16 @@ enum ScreenshotSampleData {
     static let ethanCoordinate = CLLocationCoordinate2D(latitude: 49.2827, longitude: -123.1207)
     
     // Memory map pins
+    // Toronto area pins - clustered for portrait map display
     static let highParkCoordinate = CLLocationCoordinate2D(latitude: 43.6465, longitude: -79.4637)
-    static let stanleyParkCoordinate = CLLocationCoordinate2D(latitude: 49.3017, longitude: -123.1417)
-    static let banffCoordinate = CLLocationCoordinate2D(latitude: 51.1784, longitude: -115.5708)
+    static let torontoIslandCoordinate = CLLocationCoordinate2D(latitude: 43.6205, longitude: -79.3782)
+    static let niagaraFallsCoordinate = CLLocationCoordinate2D(latitude: 43.0896, longitude: -79.0849)
+    static let scarboroughBluffsCoordinate = CLLocationCoordinate2D(latitude: 43.7114, longitude: -79.2314)
     
-    static let highParkNote = "Autumn picnic"
-    static let stanleyParkNote = "First trip together"
-    static let banffNote = "Mountain adventure"
+    static let highParkNote = "First date"
+    static let torontoIslandNote = "Picnic on the island"
+    static let niagaraFallsNote = "Day trip"
+    static let scarboroughBluffsNote = "Sunset walk"
     
     // Lock screen message (short to avoid clipping in widget bubble)
     static let lockScreenMessage = "Miss you!"
@@ -170,20 +173,30 @@ enum ScreenshotSampleData {
                 coupleId: coupleId,
                 creatorId: ethanId,
                 imageUrls: [],
-                latitude: stanleyParkCoordinate.latitude,
-                longitude: stanleyParkCoordinate.longitude,
+                latitude: torontoIslandCoordinate.latitude,
+                longitude: torontoIslandCoordinate.longitude,
                 createdAt: Date().addingTimeInterval(-60 * 60 * 24 * 180),
-                note: stanleyParkNote
+                note: torontoIslandNote
             ),
             CoupleMemory(
                 id: UUID(),
                 coupleId: coupleId,
                 creatorId: mayaId,
                 imageUrls: [],
-                latitude: banffCoordinate.latitude,
-                longitude: banffCoordinate.longitude,
+                latitude: niagaraFallsCoordinate.latitude,
+                longitude: niagaraFallsCoordinate.longitude,
                 createdAt: Date().addingTimeInterval(-60 * 60 * 24 * 90),
-                note: banffNote
+                note: niagaraFallsNote
+            ),
+            CoupleMemory(
+                id: UUID(),
+                coupleId: coupleId,
+                creatorId: ethanId,
+                imageUrls: [],
+                latitude: scarboroughBluffsCoordinate.latitude,
+                longitude: scarboroughBluffsCoordinate.longitude,
+                createdAt: Date().addingTimeInterval(-60 * 60 * 24 * 60),
+                note: scarboroughBluffsNote
             )
         ]
     }

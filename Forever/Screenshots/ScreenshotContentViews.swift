@@ -65,7 +65,30 @@ struct ScreenshotUsView: View {
                         onAnswerTapped: {}
                     )
                     
-                    // Cherished Texts link (mimics the real HomeDashboardView)
+                    // Lock Screen Message card (from HomeDashboardView)
+                    BubblyCard {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Label("Lock Screen Message", systemImage: "lock.iphone")
+                                .font(ForeverFont.header(.headline))
+
+                            HStack {
+                                TextField("Thinking of you...", text: .constant("Miss you today"))
+                                    .font(ForeverFont.body(.body))
+                                    .padding(14)
+                                    .background(Color(UIColor.tertiarySystemGroupedBackground))
+                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                                Image(systemName: "paperplane.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(.white)
+                                    .padding(14)
+                                    .background(Color.pink)
+                                    .clipShape(Circle())
+                            }
+                        }
+                    }
+                    
+                    // Cherished Texts link
                     HStack(spacing: 16) {
                         Image(systemName: "heart.text.square.fill")
                             .font(.title2)
@@ -84,6 +107,33 @@ struct ScreenshotUsView: View {
                         
                         Spacer()
                         
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(20)
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .shadow(color: .black.opacity(0.04), radius: 12, x: 0, y: 6)
+                    
+                    // Drawing Board link
+                    HStack(spacing: 16) {
+                        Image(systemName: "scribble.variable")
+                            .font(.title2)
+                            .foregroundStyle(.purple)
+                            .frame(width: 44, height: 44)
+                            .background(.purple.opacity(0.15), in: Circle())
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Drawing Board")
+                                .font(ForeverFont.header(.headline))
+                                .foregroundStyle(.primary)
+                            Text("Doodle together on a shared lock screen")
+                                .font(ForeverFont.subheader(.subheadline))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+
                         Image(systemName: "chevron.right")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.tertiary)
@@ -145,66 +195,72 @@ struct ScreenshotWidgetsView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                // Purple gradient wallpaper
+                // Deep purple/blue wallpaper gradient
                 LinearGradient(
                     colors: [
-                        Color(red: 0.15, green: 0.08, blue: 0.25),
-                        Color(red: 0.08, green: 0.04, blue: 0.15)
+                        Color(red: 0.12, green: 0.06, blue: 0.22),
+                        Color(red: 0.06, green: 0.03, blue: 0.12)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
                 .ignoresSafeArea()
                 
-                VStack(spacing: 24) {
-                    Spacer()
-                        .frame(height: 80)
+                VStack(spacing: 0) {
+                    // Status bar area
+                    Spacer().frame(height: 60)
                     
-                    // Home Screen widgets row
-                    HStack(spacing: 16) {
-                        // Distance widget (small)
-                        ScreenshotDistanceWidgetPreview(family: .systemSmall)
-                            .frame(width: 170, height: 170)
-                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    // Home Screen section
+                    VStack(spacing: 20) {
+                        // Top row: Distance (medium) spanning full width
+                        ScreenshotDistanceWidgetPreview(family: .systemMedium)
+                            .frame(width: 358, height: 170)
+                            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                         
-                        // Days Together widget (small)
-                        ScreenshotDaysTogetherWidgetPreview(family: .systemSmall)
-                            .frame(width: 170, height: 170)
-                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    }
-                    
-                    // Partner Note widget (small)
-                    ScreenshotDrawingWidgetPreview()
-                        .frame(width: 170, height: 170)
-                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    
-                    Spacer()
-                    
-                    // Lock Screen widgets section
-                    VStack(spacing: 12) {
-                        Text("Lock Screen")
-                            .font(ForeverFont.subheader(.caption))
-                            .foregroundStyle(.white.opacity(0.6))
-                        
-                        HStack(spacing: 20) {
-                            // Partner Message (accessoryRectangular)
-                            ScreenshotLockScreenMessageWidgetPreview()
-                                .frame(width: 160, height: 54)
-                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        // Second row: Days Together + Partner Note
+                        HStack(spacing: 16) {
+                            ScreenshotDaysTogetherWidgetPreview(family: .systemSmall)
+                                .frame(width: 170, height: 170)
+                                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                             
-                            // Connected Distance (accessoryRectangular)
-                            ScreenshotDistanceLockScreenWidgetPreview()
-                                .frame(width: 160, height: 54)
-                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            ScreenshotDrawingWidgetPreview()
+                                .frame(width: 170, height: 170)
+                                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                         }
                     }
+                    .padding(.horizontal, 20)
                     
                     Spacer()
-                        .frame(height: 100)
+                    
+                    // Lock Screen section at bottom
+                    VStack(spacing: 16) {
+                        // Lock screen time display
+                        VStack(spacing: 2) {
+                            Text("9:41")
+                                .font(.system(size: 72, weight: .light, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text("Friday, December 4")
+                                .font(.system(size: 18, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.8))
+                        }
+                        
+                        // Lock screen widgets row
+                        HStack(spacing: 12) {
+                            ScreenshotLockScreenMessageWidgetPreview()
+                                .frame(width: 170, height: 58)
+                                .background(.ultraThinMaterial.opacity(0.8), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            
+                            ScreenshotDistanceLockScreenWidgetPreview()
+                                .frame(width: 170, height: 58)
+                                .background(.ultraThinMaterial.opacity(0.8), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                    }
+                    .padding(.bottom, 120)
                 }
                 .frame(maxWidth: .infinity)
             }
         }
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -214,59 +270,80 @@ struct ScreenshotDistanceView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                // Dark blue gradient wallpaper
+                // Dark teal/blue gradient wallpaper
                 LinearGradient(
                     colors: [
-                        Color(red: 0.1, green: 0.12, blue: 0.2),
-                        Color(red: 0.05, green: 0.06, blue: 0.12)
+                        Color(red: 0.08, green: 0.14, blue: 0.18),
+                        Color(red: 0.04, green: 0.06, blue: 0.10)
                     ],
-                    startPoint: .top,
-                    endPoint: .bottom
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
                 )
                 .ignoresSafeArea()
                 
-                VStack(spacing: 32) {
-                    Spacer()
-                        .frame(height: 100)
+                VStack(spacing: 0) {
+                    Spacer().frame(height: 80)
                     
-                    // Large distance widget with map
+                    // Large distance widget prominently displayed
                     ScreenshotDistanceWidgetPreview(family: .systemMedium)
-                        .frame(width: 360, height: 170)
-                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .frame(width: 358, height: 170)
+                        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                        .shadow(color: .black.opacity(0.3), radius: 20, x: 0, y: 10)
                     
-                    // Lock screen distance widget
+                    Spacer().frame(height: 50)
+                    
+                    // Distance highlight text
                     VStack(spacing: 8) {
-                        Text("Lock Screen")
-                            .font(ForeverFont.subheader(.caption))
-                            .foregroundStyle(.white.opacity(0.6))
-                        
-                        ScreenshotDistanceLockScreenWidgetPreview()
-                            .frame(width: 160, height: 54)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        Text("3,360 km")
+                            .font(.system(size: 64, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text("apart right now")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.7))
                     }
                     
                     Spacer()
+                    
+                    // Lock Screen section
+                    VStack(spacing: 20) {
+                        // Lock screen time
+                        VStack(spacing: 2) {
+                            Text("9:41")
+                                .font(.system(size: 72, weight: .light, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
+                        
+                        // Connected Distance lock screen widget
+                        ScreenshotDistanceLockScreenWidgetPreview()
+                            .frame(width: 180, height: 58)
+                            .background(.ultraThinMaterial.opacity(0.8), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .padding(.bottom, 100)
                 }
                 .frame(maxWidth: .infinity)
             }
         }
+        .preferredColorScheme(.dark)
     }
 }
 
 // MARK: - Screen 4: Map with Memories
 
 struct ScreenshotMapView: View {
+    // Center on Canada to show Toronto (east), Vancouver (west), and Banff (middle)
+    // Latitude: ~49 for Vancouver/Banff, ~44 for Toronto - center around 47
+    // Longitude: -79 for Toronto, -123 for Vancouver, -115 for Banff - center around -100
     @State private var position: MapCameraPosition = .region(
         MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 49.5, longitude: -105),
-            span: MKCoordinateSpan(latitudeDelta: 20, longitudeDelta: 30)
+            center: CLLocationCoordinate2D(latitude: 49.0, longitude: -100.0),
+            span: MKCoordinateSpan(latitudeDelta: 15, longitudeDelta: 50)
         )
     )
     
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             Map(position: $position) {
-                // Memory pins
+                // Memory pins - all 3 Canadian locations
                 ForEach(ScreenshotSampleData.sampleMemories()) { memory in
                     Annotation("", coordinate: memory.coordinate) {
                         ScreenshotMapPin(note: memory.note)
@@ -372,69 +449,47 @@ struct ScreenshotDrawingView: View {
 struct ScreenshotDoodleCanvas: View {
     var body: some View {
         Canvas { context, size in
-            // Draw a simple heart + "miss u" doodle
+            // Draw a larger, clearer heart
+            let heartCenterX = size.width * 0.3
+            let heartCenterY = size.height * 0.45
+            let heartSize: CGFloat = 80
+            
             let heartPath = Path { path in
-                let centerX = size.width * 0.35
-                let centerY = size.height * 0.4
-                let heartSize: CGFloat = 60
-                
-                path.move(to: CGPoint(x: centerX, y: centerY + heartSize * 0.3))
+                path.move(to: CGPoint(x: heartCenterX, y: heartCenterY + heartSize * 0.35))
                 path.addCurve(
-                    to: CGPoint(x: centerX - heartSize * 0.5, y: centerY - heartSize * 0.2),
-                    control1: CGPoint(x: centerX - heartSize * 0.1, y: centerY),
-                    control2: CGPoint(x: centerX - heartSize * 0.5, y: centerY + heartSize * 0.1)
+                    to: CGPoint(x: heartCenterX - heartSize * 0.5, y: heartCenterY - heartSize * 0.15),
+                    control1: CGPoint(x: heartCenterX - heartSize * 0.1, y: heartCenterY + heartSize * 0.1),
+                    control2: CGPoint(x: heartCenterX - heartSize * 0.5, y: heartCenterY + heartSize * 0.15)
                 )
                 path.addCurve(
-                    to: CGPoint(x: centerX, y: centerY - heartSize * 0.1),
-                    control1: CGPoint(x: centerX - heartSize * 0.5, y: centerY - heartSize * 0.4),
-                    control2: CGPoint(x: centerX - heartSize * 0.15, y: centerY - heartSize * 0.35)
+                    to: CGPoint(x: heartCenterX, y: heartCenterY - heartSize * 0.1),
+                    control1: CGPoint(x: heartCenterX - heartSize * 0.5, y: heartCenterY - heartSize * 0.4),
+                    control2: CGPoint(x: heartCenterX - heartSize * 0.15, y: heartCenterY - heartSize * 0.35)
                 )
                 path.addCurve(
-                    to: CGPoint(x: centerX + heartSize * 0.5, y: centerY - heartSize * 0.2),
-                    control1: CGPoint(x: centerX + heartSize * 0.15, y: centerY - heartSize * 0.35),
-                    control2: CGPoint(x: centerX + heartSize * 0.5, y: centerY - heartSize * 0.4)
+                    to: CGPoint(x: heartCenterX + heartSize * 0.5, y: heartCenterY - heartSize * 0.15),
+                    control1: CGPoint(x: heartCenterX + heartSize * 0.15, y: heartCenterY - heartSize * 0.35),
+                    control2: CGPoint(x: heartCenterX + heartSize * 0.5, y: heartCenterY - heartSize * 0.4)
                 )
                 path.addCurve(
-                    to: CGPoint(x: centerX, y: centerY + heartSize * 0.3),
-                    control1: CGPoint(x: centerX + heartSize * 0.5, y: centerY + heartSize * 0.1),
-                    control2: CGPoint(x: centerX + heartSize * 0.1, y: centerY)
+                    to: CGPoint(x: heartCenterX, y: heartCenterY + heartSize * 0.35),
+                    control1: CGPoint(x: heartCenterX + heartSize * 0.5, y: heartCenterY + heartSize * 0.15),
+                    control2: CGPoint(x: heartCenterX + heartSize * 0.1, y: heartCenterY + heartSize * 0.1)
                 )
             }
             
-            context.stroke(heartPath, with: .color(.pink), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            context.stroke(heartPath, with: .color(.pink), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
             
-            // "miss u" text approximation with a wavy path
-            let textStartX = size.width * 0.5
-            let textY = size.height * 0.5
+            // Draw "miss u" as clear handwritten-style text using SwiftUI Text
+            let textX = size.width * 0.55
+            let textY = size.height * 0.42
             
-            var textPath = Path()
-            textPath.move(to: CGPoint(x: textStartX, y: textY))
-            textPath.addLine(to: CGPoint(x: textStartX + 8, y: textY - 15))
-            textPath.addLine(to: CGPoint(x: textStartX + 16, y: textY))
-            textPath.addLine(to: CGPoint(x: textStartX + 24, y: textY - 15))
-            textPath.move(to: CGPoint(x: textStartX + 35, y: textY - 15))
-            textPath.addLine(to: CGPoint(x: textStartX + 35, y: textY))
-            textPath.move(to: CGPoint(x: textStartX + 46, y: textY - 10))
-            textPath.addCurve(
-                to: CGPoint(x: textStartX + 56, y: textY),
-                control1: CGPoint(x: textStartX + 46, y: textY - 5),
-                control2: CGPoint(x: textStartX + 51, y: textY)
+            context.draw(
+                Text("miss u")
+                    .font(.system(size: 32, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white),
+                at: CGPoint(x: textX, y: textY)
             )
-            textPath.move(to: CGPoint(x: textStartX + 67, y: textY - 10))
-            textPath.addCurve(
-                to: CGPoint(x: textStartX + 77, y: textY),
-                control1: CGPoint(x: textStartX + 67, y: textY - 5),
-                control2: CGPoint(x: textStartX + 72, y: textY)
-            )
-            textPath.move(to: CGPoint(x: textStartX + 95, y: textY - 15))
-            textPath.addLine(to: CGPoint(x: textStartX + 95, y: textY))
-            textPath.addCurve(
-                to: CGPoint(x: textStartX + 105, y: textY),
-                control1: CGPoint(x: textStartX + 95, y: textY + 5),
-                control2: CGPoint(x: textStartX + 105, y: textY + 5)
-            )
-            
-            context.stroke(textPath, with: .color(.white), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
         }
     }
 }
@@ -543,12 +598,60 @@ struct ScreenshotQuestionView: View {
                         streakCount: ScreenshotSampleData.questionStreakCount,
                         onAnswerTapped: {}
                     )
+                    
+                    // Additional category cards to fill the screen
+                    ScreenshotCategoryCard(
+                        title: "Getting to Know You",
+                        description: "Light questions to learn more about each other",
+                        progress: "12/15 revealed"
+                    )
+                    
+                    ScreenshotCategoryCard(
+                        title: "Dreams & Goals",
+                        description: "Share your hopes for the future together",
+                        progress: "8/20 revealed"
+                    )
                 }
                 .padding(20)
             }
             .background(Color(UIColor.systemGroupedBackground))
             .navigationTitle("Topics")
         }
+    }
+}
+
+struct ScreenshotCategoryCard: View {
+    let title: String
+    let description: String
+    let progress: String
+    
+    var body: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(ForeverFont.header(.headline))
+                    .foregroundStyle(.primary)
+                
+                Text(description)
+                    .font(ForeverFont.subheader(.subheadline))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                
+                Text(progress)
+                    .font(ForeverFont.caption())
+                    .foregroundStyle(QuestionsTheme.accent)
+            }
+            
+            Spacer()
+            
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
+        .padding(20)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: .black.opacity(0.04), radius: 12, x: 0, y: 6)
     }
 }
 

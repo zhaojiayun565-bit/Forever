@@ -205,52 +205,51 @@ struct ScreenshotDaysTogetherWidgetPreview: View {
 struct ScreenshotDrawingWidgetPreview: View {
     var body: some View {
         ZStack {
-            // Dark background with simple doodle
+            // Dark background
             Color.black
             
-            // Render the same doodle as in drawing screen
+            // Render the doodle matching the drawing screen
             Canvas { context, size in
                 // Draw heart
+                let heartCenterX = size.width * 0.32
+                let heartCenterY = size.height * 0.48
+                let heartSize: CGFloat = min(size.width, size.height) * 0.32
+                
                 let heartPath = Path { path in
-                    let centerX = size.width * 0.35
-                    let centerY = size.height * 0.45
-                    let heartSize: CGFloat = min(size.width, size.height) * 0.25
-                    
-                    path.move(to: CGPoint(x: centerX, y: centerY + heartSize * 0.3))
+                    path.move(to: CGPoint(x: heartCenterX, y: heartCenterY + heartSize * 0.35))
                     path.addCurve(
-                        to: CGPoint(x: centerX - heartSize * 0.5, y: centerY - heartSize * 0.2),
-                        control1: CGPoint(x: centerX - heartSize * 0.1, y: centerY),
-                        control2: CGPoint(x: centerX - heartSize * 0.5, y: centerY + heartSize * 0.1)
+                        to: CGPoint(x: heartCenterX - heartSize * 0.5, y: heartCenterY - heartSize * 0.15),
+                        control1: CGPoint(x: heartCenterX - heartSize * 0.1, y: heartCenterY + heartSize * 0.1),
+                        control2: CGPoint(x: heartCenterX - heartSize * 0.5, y: heartCenterY + heartSize * 0.15)
                     )
                     path.addCurve(
-                        to: CGPoint(x: centerX, y: centerY - heartSize * 0.1),
-                        control1: CGPoint(x: centerX - heartSize * 0.5, y: centerY - heartSize * 0.4),
-                        control2: CGPoint(x: centerX - heartSize * 0.15, y: centerY - heartSize * 0.35)
+                        to: CGPoint(x: heartCenterX, y: heartCenterY - heartSize * 0.1),
+                        control1: CGPoint(x: heartCenterX - heartSize * 0.5, y: heartCenterY - heartSize * 0.4),
+                        control2: CGPoint(x: heartCenterX - heartSize * 0.15, y: heartCenterY - heartSize * 0.35)
                     )
                     path.addCurve(
-                        to: CGPoint(x: centerX + heartSize * 0.5, y: centerY - heartSize * 0.2),
-                        control1: CGPoint(x: centerX + heartSize * 0.15, y: centerY - heartSize * 0.35),
-                        control2: CGPoint(x: centerX + heartSize * 0.5, y: centerY - heartSize * 0.4)
+                        to: CGPoint(x: heartCenterX + heartSize * 0.5, y: heartCenterY - heartSize * 0.15),
+                        control1: CGPoint(x: heartCenterX + heartSize * 0.15, y: heartCenterY - heartSize * 0.35),
+                        control2: CGPoint(x: heartCenterX + heartSize * 0.5, y: heartCenterY - heartSize * 0.4)
                     )
                     path.addCurve(
-                        to: CGPoint(x: centerX, y: centerY + heartSize * 0.3),
-                        control1: CGPoint(x: centerX + heartSize * 0.5, y: centerY + heartSize * 0.1),
-                        control2: CGPoint(x: centerX + heartSize * 0.1, y: centerY)
+                        to: CGPoint(x: heartCenterX, y: heartCenterY + heartSize * 0.35),
+                        control1: CGPoint(x: heartCenterX + heartSize * 0.5, y: heartCenterY + heartSize * 0.15),
+                        control2: CGPoint(x: heartCenterX + heartSize * 0.1, y: heartCenterY + heartSize * 0.1)
                     )
                 }
                 
                 context.stroke(heartPath, with: .color(.pink), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                 
-                // Draw "miss u" text
-                let textCenterX = size.width * 0.65
-                let textCenterY = size.height * 0.55
+                // Draw "miss u" text clearly
+                let textX = size.width * 0.62
+                let textY = size.height * 0.46
                 
-                // Simple representation
                 context.draw(
                     Text("miss u")
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .font(.system(size: 18, weight: .medium, design: .rounded))
                         .foregroundStyle(.white),
-                    at: CGPoint(x: textCenterX, y: textCenterY)
+                    at: CGPoint(x: textX, y: textY)
                 )
             }
         }

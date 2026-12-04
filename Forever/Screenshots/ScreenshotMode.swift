@@ -60,7 +60,7 @@ enum ScreenshotSampleData {
     static let stanleyParkCoordinate = CLLocationCoordinate2D(latitude: 49.3017, longitude: -123.1417)
     static let banffCoordinate = CLLocationCoordinate2D(latitude: 51.1784, longitude: -115.5708)
     
-    static let highParkNote = "Autumn picnic under the maples"
+    static let highParkNote = "Autumn picnic"
     static let stanleyParkNote = "First trip together"
     static let banffNote = "Mountain adventure"
     

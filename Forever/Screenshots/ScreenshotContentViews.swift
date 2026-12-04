@@ -265,13 +265,21 @@ struct ScreenshotWidgetsView: View {
 }
 
 // MARK: - Screen 3: Distance Widget Focus
-// Shows a Home Screen with the medium Distance widget large and centered at true aspect ratio
+// Shows a Home Screen with widgets in proper iOS layout
 
 struct ScreenshotDistanceView: View {
+    // iOS widget sizes for 6.9" display (iPhone Pro Max)
+    // Small: 170x170, Medium: 364x170 (approximately)
+    private let smallWidgetSize: CGFloat = 170
+    private let mediumWidgetWidth: CGFloat = 364
+    private let mediumWidgetHeight: CGFloat = 170
+    private let widgetCornerRadius: CGFloat = 26
+    private let widgetSpacing: CGFloat = 16
+    
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                // Dark teal/blue gradient wallpaper (Home Screen style)
+                // Dark teal/blue gradient wallpaper (same as frame 2)
                 LinearGradient(
                     colors: [
                         Color(red: 0.08, green: 0.14, blue: 0.18),
@@ -282,15 +290,31 @@ struct ScreenshotDistanceView: View {
                 )
                 .ignoresSafeArea()
                 
-                VStack {
-                    Spacer()
+                VStack(spacing: 0) {
+                    // Top safe area / status bar space
+                    Spacer().frame(height: 120)
                     
-                    // Medium Distance widget at true iOS aspect ratio (approximately 360x169 for medium)
-                    // Using correct 2.13:1 aspect ratio for medium widget
-                    ScreenshotDistanceWidgetPreview(family: .systemMedium)
-                        .frame(width: 360, height: 169)
-                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                        .shadow(color: .black.opacity(0.5), radius: 30, x: 0, y: 15)
+                    // Widget stack in Home Screen layout
+                    VStack(spacing: widgetSpacing) {
+                        // Row 1: Medium Distance widget
+                        ScreenshotDistanceWidgetPreview(family: .systemMedium)
+                            .frame(width: mediumWidgetWidth, height: mediumWidgetHeight)
+                            .clipShape(RoundedRectangle(cornerRadius: widgetCornerRadius, style: .continuous))
+                        
+                        // Row 2: Two small widgets side by side
+                        HStack(spacing: widgetSpacing) {
+                            // Small Distance widget
+                            ScreenshotDistanceWidgetPreview(family: .systemSmall)
+                                .frame(width: smallWidgetSize, height: smallWidgetSize)
+                                .clipShape(RoundedRectangle(cornerRadius: widgetCornerRadius, style: .continuous))
+                            
+                            // Small Days Together widget
+                            ScreenshotDaysTogetherWidgetPreview(family: .systemSmall)
+                                .frame(width: smallWidgetSize, height: smallWidgetSize)
+                                .clipShape(RoundedRectangle(cornerRadius: widgetCornerRadius, style: .continuous))
+                        }
+                    }
+                    .padding(.horizontal, 20)
                     
                     Spacer()
                 }
@@ -304,89 +328,135 @@ struct ScreenshotDistanceView: View {
 // MARK: - Screen 4: Map with Memories
 
 struct ScreenshotMapView: View {
-    // Zoomed in on Canada to show all 3 pins with margin from edges:
-    // - Toronto (High Park): lat 43.65, lon -79.46 (east)
-    // - Vancouver (Stanley Park): lat 49.30, lon -123.14 (west)
-    // - Banff: lat 51.18, lon -115.57 (middle)
-    // Using MKCoordinateRegion - the region gets adjusted to fit the view
-    // With a narrower longitudeDelta, the aspect ratio of the phone forces
-    // a narrower view that shows less of the US south
-    @State private var position: MapCameraPosition = .region(
-        MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 49.0, longitude: -101.0),
-            span: MKCoordinateSpan(latitudeDelta: 20, longitudeDelta: 55)
-        )
-    )
-    
-    @State private var selectedMemory: CoupleMemory? = nil
-    
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            Map(position: $position) {
-                // Memory pins - all 3 Canadian locations
-                ForEach(ScreenshotSampleData.sampleMemories()) { memory in
-                    Annotation("", coordinate: memory.coordinate) {
-                        ScreenshotMapPin(
-                            note: memory.note,
-                            isSelected: selectedMemory?.id == memory.id
-                        )
-                        .onTapGesture {
-                            selectedMemory = memory
-                        }
-                    }
-                }
-            }
-            .mapStyle(.standard(elevation: .realistic))
-            .ignoresSafeArea()
+            // Use UIKit MKMapView for full camera control
+            ScreenshotMKMapView()
+                .ignoresSafeArea()
             
-            // FAB button - positioned higher to not cover map content
-            VStack {
-                Spacer()
-                HStack {
-                    Spacer()
-                    MemoryMapFABButton(accent: .pink) {}
-                        .padding(.trailing, 24)
-                }
+            // FAB button
+            MemoryMapFABButton(accent: .pink) {}
+                .padding(.trailing, 24)
+                .padding(.bottom, 100)
+        }
+    }
+}
+
+// UIKit-based map view with full camera control
+struct ScreenshotMKMapView: UIViewRepresentable {
+    func makeUIView(context: Context) -> MKMapView {
+        let mapView = MKMapView()
+        mapView.mapType = .standard
+        mapView.isScrollEnabled = false
+        mapView.isZoomEnabled = false
+        mapView.isRotateEnabled = false
+        mapView.isPitchEnabled = false
+        mapView.showsCompass = false
+        mapView.showsScale = false
+        
+        // Add annotations for all memories first
+        for memory in ScreenshotSampleData.sampleMemories() {
+            let annotation = ScreenshotMapAnnotation(memory: memory)
+            mapView.addAnnotation(annotation)
+        }
+        
+        mapView.delegate = context.coordinator
+        
+        // Use MKMapCamera with a specific altitude to control zoom
+        // Need to fit Vancouver (-123), Banff (-116), Toronto (-79) with margins
+        // This altitude showed pins before, center slightly west to include Vancouver
+        let center = CLLocationCoordinate2D(latitude: 49.0, longitude: -100.0)
+        let camera = MKMapCamera(lookingAtCenter: center, fromDistance: 5_500_000, pitch: 0, heading: 0)
+        mapView.setCamera(camera, animated: false)
+        
+        return mapView
+    }
+    
+    func updateUIView(_ mapView: MKMapView, context: Context) {
+        // Don't update - keep the initial camera
+    }
+    
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+    
+    class Coordinator: NSObject, MKMapViewDelegate {
+        func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+            guard let screenshotAnnotation = annotation as? ScreenshotMapAnnotation else {
+                return nil
             }
-            .padding(.bottom, 180)
+            
+            let identifier = "ScreenshotPin"
+            var annotationView = mapView.dequeueReusableAnnotationView(withIdentifier: identifier)
+            
+            if annotationView == nil {
+                annotationView = MKAnnotationView(annotation: annotation, reuseIdentifier: identifier)
+            } else {
+                annotationView?.annotation = annotation
+            }
+            
+            // Create the pin view using SwiftUI
+            let pinView = ScreenshotMapPin(note: screenshotAnnotation.memory.note)
+            let hostingController = UIHostingController(rootView: pinView)
+            hostingController.view.backgroundColor = .clear
+            
+            // Force layout
+            let size = hostingController.sizeThatFits(in: CGSize(width: 300, height: 100))
+            hostingController.view.frame = CGRect(origin: .zero, size: size)
+            
+            // Remove old subviews and add new one
+            annotationView?.subviews.forEach { $0.removeFromSuperview() }
+            annotationView?.addSubview(hostingController.view)
+            annotationView?.frame = CGRect(origin: .zero, size: size)
+            annotationView?.centerOffset = CGPoint(x: 0, y: -size.height / 2)
+            
+            return annotationView
         }
-        .onAppear {
-            // Auto-select Banff memory to show its detail card
-            selectedMemory = ScreenshotSampleData.sampleMemories().first { $0.note == ScreenshotSampleData.banffNote }
-        }
+    }
+}
+
+class ScreenshotMapAnnotation: NSObject, MKAnnotation {
+    let memory: CoupleMemory
+    
+    var coordinate: CLLocationCoordinate2D {
+        memory.coordinate
+    }
+    
+    init(memory: CoupleMemory) {
+        self.memory = memory
     }
 }
 
 struct ScreenshotMapPin: View {
     let note: String?
-    var isSelected: Bool = false
     
     var body: some View {
-        HStack(spacing: 8) {
-            // Circular pin with heart
+        VStack(spacing: 6) {
+            // Label above pin - larger for visibility at map scale
+            if let note, !note.isEmpty {
+                Text(note)
+                    .font(.system(size: 16, weight: .bold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Color.white)
+                    .foregroundStyle(.black)
+                    .clipShape(Capsule())
+                    .shadow(color: .black.opacity(0.25), radius: 4, x: 0, y: 2)
+            }
+            
+            // Larger circular pin with heart
             ZStack {
                 Circle()
                     .fill(Color.pink)
-                    .frame(width: isSelected ? 48 : 40, height: isSelected ? 48 : 40)
+                    .frame(width: 44, height: 44)
                 
                 Image(systemName: "heart.fill")
-                    .font(.system(size: isSelected ? 20 : 16))
+                    .font(.system(size: 20))
                     .foregroundStyle(.white)
             }
-            .overlay(Circle().stroke(Color.white, lineWidth: isSelected ? 3 : 2))
-            .shadow(color: .black.opacity(0.3), radius: 4, x: 0, y: 2)
-            
-            // Show label to the right of pin (avoids left-edge clipping for Vancouver)
-            if let note, !note.isEmpty {
-                Text(note)
-                    .font(.system(size: 11, weight: .semibold))
-                    .lineLimit(1)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(.ultraThinMaterial)
-                    .clipShape(Capsule())
-                    .shadow(color: .black.opacity(0.15), radius: 3, x: 0, y: 1)
-            }
+            .overlay(Circle().stroke(Color.white, lineWidth: 3))
+            .shadow(color: .black.opacity(0.35), radius: 5, x: 0, y: 3)
         }
     }
 }

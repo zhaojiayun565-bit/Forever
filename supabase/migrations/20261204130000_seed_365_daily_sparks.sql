@@ -1,5 +1,6 @@
--- Seed 365 unique Daily Spark questions for a full year of daily prompts.
+-- Seed 360 Daily Spark questions (combined with the 5 originals = 365 total).
 -- Idempotent: skips any question that already exists in the category.
+-- Note: 5 questions were removed from this batch by 20261205120000_adjust_question_counts.sql
 
 insert into public.questions (category_id, question_text, is_daily)
 select c.id, v.question_text, true
@@ -251,8 +252,6 @@ cross join (values
     ('What is a conversation about our future that excited you?'),
     ('What is a moment when we got lost and it turned into an adventure?'),
     ('What is a flight or travel experience we shared that bonded us?'),
-    ('What is a waiting moment that turned into quality time?'),
-    ('What is a power outage or unexpected event that brought us together?'),
     ('What is a repair or fix we tackled as a team?'),
     ('What is a decoration or design decision we made together?'),
     ('What is a recipe we perfected over time as a couple?'),
@@ -328,8 +327,6 @@ cross join (values
     ('What is a boundary of yours that I should be more mindful of?'),
     ('What is a love language moment that really landed for you?'),
     ('What is a topic we disagree on that you think we handle well?'),
-    ('What is a compromise we made that you feel good about?'),
-    ('What is a decision we should revisit as a couple?'),
     ('What is a habit of mine you would like to understand better?'),
     ('What is something you do that you wish I noticed more?'),
     ('What is a way I can support you during stressful times?'),
@@ -377,7 +374,6 @@ cross join (values
     ('What is a lighting level that makes you feel relaxed?'),
     ('What is a background sound that helps you unwind?'),
     ('What is a stretch or movement that releases your tension?'),
-    ('What is a sleep position that helps you rest best?'),
     ('What is a morning ritual that sets a good tone for your day?'),
     ('What is a night routine step that helps you wind down?'),
     ('What is a weekend morning indulgence you love?'),

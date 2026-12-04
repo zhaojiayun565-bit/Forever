@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4"
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!)
 const revenueCatSecretKey = Deno.env.get("REVENUECAT_SECRET_API_KEY")!
 const webhookAuth = Deno.env.get("REVENUECAT_WEBHOOK_AUTH")!
-const entitlementId = Deno.env.get("REVENUECAT_ENTITLEMENT_ID") ?? "pro"
+const entitlementId = "Forever: App for Couples Pro"
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 

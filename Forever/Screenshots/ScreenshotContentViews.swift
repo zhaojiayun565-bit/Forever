@@ -328,16 +328,15 @@ struct ScreenshotDistanceView: View {
 // MARK: - Screen 4: Map with Memories
 
 struct ScreenshotMapView: View {
-    // Toronto area region - all pins within ~0.7 lat x 0.4 lon
-    // High Park: 43.6465, -79.4637
-    // Toronto Island: 43.6205, -79.3782
-    // Niagara Falls: 43.0896, -79.0849
-    // Scarborough Bluffs: 43.7114, -79.2314
-    // Center shifted south to include Niagara label, span increased
+    // Toronto waterfront region - 3 pins spread across the screen
+    // High Park: 43.6465, -79.4637 (west)
+    // Toronto Island: 43.6205, -79.3782 (center-south)
+    // Scarborough Bluffs: 43.7114, -79.2314 (east)
+    // Center between High Park and Scarborough with enough span for labels
     @State private var position: MapCameraPosition = .region(
         MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 43.38, longitude: -79.28),
-            span: MKCoordinateSpan(latitudeDelta: 0.95, longitudeDelta: 0.60)
+            center: CLLocationCoordinate2D(latitude: 43.66, longitude: -79.35),
+            span: MKCoordinateSpan(latitudeDelta: 0.22, longitudeDelta: 0.38)
         )
     )
     

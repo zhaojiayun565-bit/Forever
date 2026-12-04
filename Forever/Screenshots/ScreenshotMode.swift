@@ -181,16 +181,6 @@ enum ScreenshotSampleData {
             CoupleMemory(
                 id: UUID(),
                 coupleId: coupleId,
-                creatorId: mayaId,
-                imageUrls: [],
-                latitude: niagaraFallsCoordinate.latitude,
-                longitude: niagaraFallsCoordinate.longitude,
-                createdAt: Date().addingTimeInterval(-60 * 60 * 24 * 90),
-                note: niagaraFallsNote
-            ),
-            CoupleMemory(
-                id: UUID(),
-                coupleId: coupleId,
                 creatorId: ethanId,
                 imageUrls: [],
                 latitude: scarboroughBluffsCoordinate.latitude,

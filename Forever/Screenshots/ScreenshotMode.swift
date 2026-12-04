@@ -64,8 +64,8 @@ enum ScreenshotSampleData {
     static let stanleyParkNote = "First trip together"
     static let banffNote = "Mountain adventure"
     
-    // Lock screen message (no emoji - causes rendering issues in CoreGraphics)
-    static let lockScreenMessage = "Can't wait for Friday!"
+    // Lock screen message (short to avoid clipping in widget bubble)
+    static let lockScreenMessage = "Miss you!"
     
     // Daily question
     static let dailyQuestionText = "What's one thing you'd want us to do together this month?"

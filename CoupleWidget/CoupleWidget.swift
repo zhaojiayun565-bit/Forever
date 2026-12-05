@@ -45,7 +45,7 @@ struct Provider: TimelineProvider {
         let myCoord = CLLocationCoordinate2D(latitude: 37.3349, longitude: -122.0090)
         let partnerCoord = CLLocationCoordinate2D(latitude: 37.7749, longitude: -122.4194)
         Task {
-            let snapshot = try? await Self.makeMapSnapshot(
+            let snapshot = try? await DistanceMapSnapshot.make(
                 myCoord: myCoord,
                 partnerCoord: partnerCoord,
                 size: context.displaySize
@@ -101,7 +101,7 @@ struct Provider: TimelineProvider {
 
             var mapSnapshot: UIImage? = nil
             if let myCoord = myCoordinate, let partnerCoord = partnerCoordinate {
-                mapSnapshot = try? await Self.makeMapSnapshot(
+                mapSnapshot = try? await DistanceMapSnapshot.make(
                     myCoord: myCoord,
                     partnerCoord: partnerCoord,
                     size: context.displaySize
@@ -167,45 +167,6 @@ struct Provider: TimelineProvider {
         return CLLocationCoordinate2D(latitude: lat, longitude: lon)
     }
 
-    /// Renders a static edge-to-edge map image using MKMapSnapshotter (widget-safe).
-    static func makeMapSnapshot(
-        myCoord: CLLocationCoordinate2D,
-        partnerCoord: CLLocationCoordinate2D,
-        size: CGSize
-    ) async throws -> UIImage {
-        let midpoint = CLLocationCoordinate2D(
-            latitude: (myCoord.latitude + partnerCoord.latitude) / 2,
-            longitude: (myCoord.longitude + partnerCoord.longitude) / 2
-        )
-        let latDelta = abs(myCoord.latitude - partnerCoord.latitude)
-        let lonDelta = abs(myCoord.longitude - partnerCoord.longitude)
-        let minSpan = 0.02
-        let padding = 1.7
-
-        let options = MKMapSnapshotter.Options()
-        options.region = MKCoordinateRegion(
-            center: midpoint,
-            span: MKCoordinateSpan(
-                latitudeDelta: max(latDelta * padding, minSpan),
-                longitudeDelta: max(lonDelta * padding, minSpan)
-            )
-        )
-        options.size = size
-
-        let snapshotter = MKMapSnapshotter(options: options)
-        let snapshot = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<MKMapSnapshotter.Snapshot, Error>) in
-            snapshotter.start { result, error in
-                if let result {
-                    continuation.resume(returning: result)
-                } else {
-                    continuation.resume(throwing: error ?? URLError(.unknown))
-                }
-            }
-        }
-
-        return snapshot.image
-    }
-
     /// Loads an avatar from the App Group cache, falling back to a remote URL.
     private static func loadAvatarImage(
         defaults: UserDefaults?,
@@ -242,230 +203,6 @@ struct Provider: TimelineProvider {
         return (0..<limit).compactMap { offset in
             calendar.date(byAdding: .day, value: offset, to: startOfTomorrow)
         }
-    }
-}
-
-// MARK: - Widget 2: Drawing View (Notes)
-struct DrawingWidgetView: View {
-    var entry: Provider.Entry
-
-    var body: some View {
-        ZStack {
-            if entry.noteImage == nil {
-                VStack(spacing: 8) {
-                    Image(systemName: "scribble.variable")
-                        .font(.largeTitle)
-                    Text("Waiting for note...")
-                        .font(ForeverFont.caption())
-                }
-                .foregroundColor(.white.opacity(0.5))
-            }
-        }
-        // Tapping the note widget opens the shared drawing board.
-        .widgetURL(URL(string: "forever://drawingboard"))
-        // The composite is a pre-flattened square (background + strokes); fill the widget edge-to-edge.
-        .containerBackground(for: .widget) {
-            if let image = entry.noteImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Color.black
-            }
-        }
-    }
-}
-
-// MARK: - Widget 3: Lock Screen Message
-struct LockScreenMessageWidgetView: View {
-    var entry: Provider.Entry
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let message = cleanedMessage {
-                Text(cleanedName ?? "Partner")
-                    .font(ForeverFont.caption(.caption2))
-                    .lineLimit(1)
-                Text(message)
-                    .font(ForeverFont.bold(.headline))
-                    .lineLimit(2)
-            } else {
-                Text(cleanedName ?? "Partner")
-                    .font(ForeverFont.caption(.caption2))
-                    .lineLimit(1)
-                Text("No message yet")
-                    .font(ForeverFont.bold(.headline))
-                    .lineLimit(2)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(for: .widget) { Color.clear }
-    }
-
-    private var cleanedName: String? {
-        let value = entry.partnerName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? nil : value
-    }
-
-    private var cleanedMessage: String? {
-        let value = entry.partnerMessage?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (value?.isEmpty == false) ? value : nil
-    }
-}
-
-struct DistanceLockScreenWidgetView: View {
-    var entry: Provider.Entry
-
-    var distanceText: String { entry.lockScreenDistanceText }
-
-    // Calculate dynamic spacing based on distance.
-    // 5000+ miles = max spacing. 0 miles = min spacing (touching the heart).
-    var dynamicSpacing: CGFloat {
-        guard entry.hasDistanceData else { return 20 }
-        if entry.isTogether { return 2.0 }
-
-        let maxDistance: Double = 5000.0
-        let maxSpacing: CGFloat = 25.0
-        let minSpacing: CGFloat = 2.0
-        let percentage = min(max(entry.distance / maxDistance, 0.0), 1.0)
-        return minSpacing + (maxSpacing - minSpacing) * CGFloat(percentage)
-    }
-
-    var body: some View {
-        VStack(spacing: 6) {
-            if entry.isTogether {
-                Text(SimpleEntry.togetherMessage)
-                    .font(ForeverFont.header(size: 12, relativeTo: .caption))
-            } else {
-                HStack(spacing: 4) {
-                    Text(entry.partnerLocationAge?.uppercased() ?? "DISTANCE")
-                        .font(ForeverFont.bold(size: 10, relativeTo: .caption2))
-                        .foregroundStyle(.secondary)
-                    Text(distanceText)
-                        .font(ForeverFont.header(size: 12, relativeTo: .caption))
-                }
-            }
-
-            // Bottom Row: Initials dynamically moving closer to the heart
-            HStack(spacing: dynamicSpacing) {
-                ForeverMonogramBubble(
-                    name: entry.myName,
-                    size: 26,
-                    style: .glassDark
-                )
-
-                // Dashed line and Heart
-                HStack(spacing: 2) {
-                    Rectangle()
-                        .fill(.secondary.opacity(0.5))
-                        .frame(width: dynamicSpacing > 5 ? dynamicSpacing - 5 : 0, height: 1)
-
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-
-                    Rectangle()
-                        .fill(.secondary.opacity(0.5))
-                        .frame(width: dynamicSpacing > 5 ? dynamicSpacing - 5 : 0, height: 1)
-                }
-
-                ForeverMonogramBubble(
-                    name: entry.partnerName,
-                    size: 26,
-                    style: .glassDark
-                )
-            }
-        }
-        .containerBackground(for: .widget) { Color.clear }
-    }
-}
-
-// MARK: - Widget 4: Days Together
-struct DaysTogetherWidgetView: View {
-    @Environment(\.widgetFamily) private var family
-    var entry: Provider.Entry
-
-    var body: some View {
-        Group {
-            switch family {
-            case .accessoryCircular:
-                accessoryCircularView
-            default:
-                systemSmallView
-            }
-        }
-        .containerBackground(for: .widget) {
-            if family == .accessoryCircular {
-                Color.clear
-            } else {
-                ZStack {
-                    Color.black.opacity(0.32)
-                    Color(red: 0.16, green: 0.13, blue: 0.18).opacity(0.58)
-                }
-            }
-        }
-    }
-
-    private var daysTogether: Int? {
-        guard let anniversary = entry.anniversaryDate else { return nil }
-        return AnniversaryCalendar.daysTogether(since: anniversary, now: entry.date)
-    }
-
-    private var dayText: String {
-        if let daysTogether {
-            return "\(daysTogether)"
-        }
-        return "--"
-    }
-
-    private var accessoryCircularView: some View {
-        ZStack {
-            Circle().fill(Color.clear)
-            VStack(spacing: 0) {
-                Image(systemName: "heart.fill")
-                    .font(.caption2)
-                Text(dayText)
-                    .font(ForeverFont.header(size: 18, relativeTo: .headline))
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-            }
-        }
-    }
-
-    private var systemSmallView: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 16) {
-                ForeverMonogramBubble(
-                    name: entry.myName,
-                    image: entry.myAvatarImage,
-                    size: 54,
-                    style: .glassDark
-                )
-
-                ForeverMonogramBubble(
-                    name: entry.partnerName,
-                    image: entry.partnerAvatarImage,
-                    size: 54,
-                    style: .glassDark
-                )
-            }
-            .overlay {
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-            }
-
-            VStack(spacing: -2) {
-                Text(dayText)
-                    .font(ForeverFont.header(size: 30, relativeTo: .largeTitle))
-                    .foregroundStyle(.white)
-
-                Text("Days Together")
-                    .font(ForeverFont.subheader(size: 13, relativeTo: .caption))
-                    .foregroundStyle(.white.opacity(0.75))
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

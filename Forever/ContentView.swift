@@ -149,7 +149,7 @@ struct ContentView: View {
 }
 
 /// Renders a tab bar SF Symbol at a smaller point size for optical balance with compact icons.
-private func tabBarIcon(named name: String, pointSize: CGFloat, scale: UIImage.SymbolScale = .medium) -> UIImage {
+func tabBarIcon(named name: String, pointSize: CGFloat, scale: UIImage.SymbolScale = .medium) -> UIImage {
     UIImage(
         systemName: name,
         withConfiguration: UIImage.SymbolConfiguration(pointSize: pointSize, weight: .medium, scale: scale)

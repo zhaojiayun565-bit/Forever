@@ -162,6 +162,16 @@ final class CategoryQuestionsViewModel {
         realtimeObserverToken = nil
     }
 
+    #if DEBUG
+    /// Seeds in-memory questions and answers for screenshot mode (no network).
+    func seedForScreenshots(coupleId: UUID, currentUserId: UUID, questions: [Question], answers: [CoupleAnswer]) {
+        self.coupleId = coupleId
+        self.currentUserId = currentUserId
+        self.questions = questions
+        self.answers = Dictionary(uniqueKeysWithValues: answers.map { ($0.questionId, $0) })
+    }
+    #endif
+
     /// Fetches questions and answer rows for the category.
     func load(couple: Couple?, currentUserId: UUID?) async {
         await stopRealtime()

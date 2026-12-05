@@ -66,22 +66,41 @@ export function TermsContent() {
       <LegalSection>
         <LegalH2>3. Subscriptions & Purchases</LegalH2>
         <LegalP>
-          The App offers premium feature upgrades via auto-renewing subscriptions
-          billed on a weekly or annual basis.
+          The App offers Forever Pro, a premium subscription that unlocks all features
+          for you and your partner. Forever Pro is available as an auto-renewing
+          subscription:
+        </LegalP>
+        <LegalList>
+          <li>
+            <strong>Monthly:</strong> $9.99 USD per month
+          </li>
+          <li>
+            <strong>Yearly:</strong> $49.99 USD per year (includes a 7-day free trial
+            for new subscribers)
+          </li>
+        </LegalList>
+        <LegalP className="mt-4">
+          Prices may vary by region due to App Store localization.
         </LegalP>
         <LegalP className="mt-4">
-          <strong>Payment:</strong> Charged to your Apple ID at confirmation of
-          purchase. Prices vary by region and are managed through Apple App Store
-          localization.
+          <strong>Payment:</strong> Payment is charged to your Apple ID account at
+          confirmation of purchase.
         </LegalP>
         <LegalP className="mt-4">
-          <strong>Auto-Renewal:</strong> Subscriptions renew automatically unless
-          canceled at least 24 hours before the end of the current billing cycle.
+          <strong>Auto-Renewal:</strong> Your subscription automatically renews
+          unless you turn off auto-renewal at least 24 hours before the end of the
+          current billing period. Your account will be charged for renewal within
+          24 hours before the current period ends.
         </LegalP>
         <LegalP className="mt-4">
-          <strong>Management & Cancellations:</strong> All transactions,
-          renewals, and cancellations are handled exclusively by Apple. We cannot
-          issue refunds or manage your subscription billing status directly.
+          <strong>Free Trial:</strong> If you are eligible for a free trial, any
+          unused portion of that trial is forfeited when you purchase a subscription.
+        </LegalP>
+        <LegalP className="mt-4">
+          <strong>Management & Cancellations:</strong> You can manage or cancel your
+          subscription at any time in your App Store account settings. All transactions
+          and billing are handled exclusively by Apple; we cannot issue refunds or
+          manage your subscription billing status directly.
         </LegalP>
       </LegalSection>
 

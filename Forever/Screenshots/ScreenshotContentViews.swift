@@ -16,29 +16,42 @@ import WidgetKit
 struct ScreenshotRootView: View {
     let screen: ScreenshotScreen
     @State private var screenshotState = ScreenshotAppState()
-    
+    @State private var appState = ScreenshotSampleData.makeAppState()
+    @State private var widgetAssets = ScreenshotWidgetAssets()
+
     var body: some View {
         Group {
             switch screen {
             case .us:
                 ScreenshotUsView()
             case .widgets:
-                ScreenshotWidgetsView()
+                ScreenshotWidgetsOverviewView()
             case .distance:
-                ScreenshotDistanceView()
+                ScreenshotHomeScreenView()
             case .map:
                 ScreenshotMapView()
             case .drawing:
-                ScreenshotDrawingView()
+                LockscreenDrawingBoardView()
             case .message:
                 ScreenshotMessageView()
             case .question:
                 ScreenshotQuestionView()
             case .pairing:
                 ScreenshotPairingView()
+            case .lockScreen:
+                ScreenshotLockScreenView(showsDaysTogether: false)
+            case .lockScreenCircular:
+                ScreenshotLockScreenView(showsDaysTogether: true)
+            case .lockMessage, .lockDistance, .lockDays, .noteSmall, .noteLarge:
+                ScreenshotSingleWidgetView(screen: screen)
+            case .deepDive:
+                ScreenshotDeepDiveView()
             }
         }
         .environment(screenshotState)
+        .environment(appState)
+        .environment(widgetAssets)
+        .task { await widgetAssets.load() }
     }
 }
 
@@ -189,308 +202,283 @@ struct ScreenshotDaysTogetherHeroCard: View {
     }
 }
 
-// MARK: - Screen 2: All Widgets Preview
+// MARK: - Home Screen (light wallpaper)
 
-struct ScreenshotWidgetsView: View {
+/// Home Screen grid: medium Distance; small Distance + Days Together; small Partner Note.
+struct ScreenshotHomeScreenView: View {
+    @Environment(ScreenshotWidgetAssets.self) private var assets
+
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                // Deep purple/blue wallpaper gradient
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.12, green: 0.06, blue: 0.22),
-                        Color(red: 0.06, green: 0.03, blue: 0.12)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
-                
-                VStack(spacing: 0) {
-                    // Status bar area
-                    Spacer().frame(height: 60)
-                    
-                    // Home Screen section
-                    VStack(spacing: 20) {
-                        // Top row: Distance (medium) spanning full width
-                        ScreenshotDistanceWidgetPreview(family: .systemMedium)
-                            .frame(width: 358, height: 170)
-                            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                        
-                        // Second row: Days Together + Partner Note
-                        HStack(spacing: 16) {
-                            ScreenshotDaysTogetherWidgetPreview(family: .systemSmall)
-                                .frame(width: 170, height: 170)
-                                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                            
-                            ScreenshotDrawingWidgetPreview()
-                                .frame(width: 170, height: 170)
-                                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        ZStack(alignment: .top) {
+            ScreenshotLightWallpaper()
+            if assets.isReady {
+                VStack(alignment: .leading, spacing: ScreenshotWidgetMetrics.gridSpacing) {
+                    ScreenshotHomeWidget(family: .systemMedium) {
+                        DistanceWidgetView(entry: assets.entry(family: .systemMedium), layoutFamily: .systemMedium)
+                    }
+                    HStack(spacing: ScreenshotWidgetMetrics.gridSpacing) {
+                        ScreenshotHomeWidget(family: .systemSmall) {
+                            DistanceWidgetView(entry: assets.entry(), layoutFamily: .systemSmall)
+                        }
+                        ScreenshotHomeWidget(family: .systemSmall) {
+                            DaysTogetherWidgetView(entry: assets.entry(), layoutFamily: .systemSmall)
                         }
                     }
-                    .padding(.horizontal, 20)
-                    
-                    Spacer()
-                    
-                    // Lock Screen section at bottom
-                    VStack(spacing: 16) {
-                        // Lock screen time display
-                        VStack(spacing: 2) {
-                            Text("9:41")
-                                .font(.system(size: 72, weight: .light, design: .rounded))
-                                .foregroundStyle(.white)
-                            Text("Friday, December 4")
-                                .font(.system(size: 18, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.8))
-                        }
-                        
-                        // Lock screen widgets row
-                        HStack(spacing: 12) {
-                            ScreenshotLockScreenMessageWidgetPreview()
-                                .frame(width: 170, height: 58)
-                                .background(.ultraThinMaterial.opacity(0.8), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            
-                            ScreenshotDistanceLockScreenWidgetPreview()
-                                .frame(width: 170, height: 58)
-                                .background(.ultraThinMaterial.opacity(0.8), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        }
+                    ScreenshotHomeWidget(family: .systemSmall) {
+                        DrawingWidgetView(entry: assets.entry())
                     }
-                    .padding(.bottom, 120)
                 }
-                .frame(maxWidth: .infinity)
+                .padding(.top, 74)
             }
         }
-        .preferredColorScheme(.dark)
     }
 }
 
-// MARK: - Screen 3: Distance Widget Focus
-// Shows a Home Screen with widgets in proper iOS layout
+// MARK: - Widgets overview (light wallpaper)
 
-struct ScreenshotDistanceView: View {
-    // iOS widget sizes for 6.9" display (iPhone Pro Max)
-    // Small: 170x170, Medium: 364x170 (approximately)
-    private let smallWidgetSize: CGFloat = 170
-    private let mediumWidgetWidth: CGFloat = 364
-    private let mediumWidgetHeight: CGFloat = 170
-    private let widgetCornerRadius: CGFloat = 26
-    private let widgetSpacing: CGFloat = 16
-    
+/// Home Screen widgets above Lock Screen accessory widgets, all real widget views.
+struct ScreenshotWidgetsOverviewView: View {
+    @Environment(ScreenshotWidgetAssets.self) private var assets
+
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                // Dark teal/blue gradient wallpaper (same as frame 2)
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.08, green: 0.14, blue: 0.18),
-                        Color(red: 0.04, green: 0.06, blue: 0.10)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
-                
+        ZStack(alignment: .top) {
+            ScreenshotLightWallpaper()
+            if assets.isReady {
                 VStack(spacing: 0) {
-                    // Top safe area / status bar space
-                    Spacer().frame(height: 120)
-                    
-                    // Widget stack in Home Screen layout
-                    VStack(spacing: widgetSpacing) {
-                        // Row 1: Medium Distance widget
-                        ScreenshotDistanceWidgetPreview(family: .systemMedium)
-                            .frame(width: mediumWidgetWidth, height: mediumWidgetHeight)
-                            .clipShape(RoundedRectangle(cornerRadius: widgetCornerRadius, style: .continuous))
-                        
-                        // Row 2: Two small widgets side by side
-                        HStack(spacing: widgetSpacing) {
-                            // Small Distance widget
-                            ScreenshotDistanceWidgetPreview(family: .systemSmall)
-                                .frame(width: smallWidgetSize, height: smallWidgetSize)
-                                .clipShape(RoundedRectangle(cornerRadius: widgetCornerRadius, style: .continuous))
-                            
-                            // Small Days Together widget
-                            ScreenshotDaysTogetherWidgetPreview(family: .systemSmall)
-                                .frame(width: smallWidgetSize, height: smallWidgetSize)
-                                .clipShape(RoundedRectangle(cornerRadius: widgetCornerRadius, style: .continuous))
+                    VStack(spacing: ScreenshotWidgetMetrics.gridSpacing) {
+                        ScreenshotHomeWidget(family: .systemMedium) {
+                            DistanceWidgetView(entry: assets.entry(family: .systemMedium), layoutFamily: .systemMedium)
+                        }
+                        HStack(spacing: ScreenshotWidgetMetrics.gridSpacing) {
+                            ScreenshotHomeWidget(family: .systemSmall) {
+                                DaysTogetherWidgetView(entry: assets.entry(), layoutFamily: .systemSmall)
+                            }
+                            ScreenshotHomeWidget(family: .systemSmall) {
+                                DrawingWidgetView(entry: assets.entry())
+                            }
                         }
                     }
-                    .padding(.horizontal, 20)
-                    
+                    .padding(.top, 74)
+
                     Spacer()
+
+                    VStack(spacing: 18) {
+                        ScreenshotLockScreenClock()
+                        ScreenshotLockWidgetRow(assets: assets, showsDaysTogether: false)
+                    }
+                    .padding(.bottom, 110)
                 }
-                .frame(maxWidth: .infinity)
             }
         }
-        .preferredColorScheme(.dark)
     }
 }
 
-// MARK: - Screen 4: Map with Memories
+// MARK: - Lock Screen (light wallpaper)
 
+/// System-style Lock Screen time and date, tinted for the light wallpaper.
+struct ScreenshotLockScreenClock: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(ScreenshotSampleData.clockDate, format: .dateTime.weekday(.wide).month(.wide).day())
+                .font(.system(size: 22, weight: .semibold))
+            Text("9:41")
+                .font(.system(size: 104, weight: .semibold))
+        }
+        .foregroundStyle(ScreenshotLockScreenStyle.tint)
+    }
+}
+
+/// The accessory widget row under the clock: Partner Message plus Connected Distance or Days Together.
+struct ScreenshotLockWidgetRow: View {
+    let assets: ScreenshotWidgetAssets
+    let showsDaysTogether: Bool
+
+    var body: some View {
+        let entry = assets.entry(partnerMessage: ScreenshotSampleData.partnerLockMessage)
+        HStack(spacing: 14) {
+            ScreenshotLockWidget(family: .accessoryRectangular) {
+                LockScreenMessageWidgetView(entry: entry)
+            }
+            if showsDaysTogether {
+                ScreenshotLockWidget(family: .accessoryCircular) {
+                    DaysTogetherWidgetView(entry: entry, layoutFamily: .accessoryCircular)
+                }
+            } else {
+                ScreenshotLockWidget(family: .accessoryRectangular) {
+                    DistanceLockScreenWidgetView(entry: entry)
+                }
+            }
+        }
+    }
+}
+
+struct ScreenshotLockScreenView: View {
+    @Environment(ScreenshotWidgetAssets.self) private var assets
+    let showsDaysTogether: Bool
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            ScreenshotLightWallpaper()
+            VStack(spacing: 14) {
+                ScreenshotLockScreenClock()
+                ScreenshotLockWidgetRow(assets: assets, showsDaysTogether: showsDaysTogether)
+            }
+            .padding(.top, 62)
+        }
+    }
+}
+
+// MARK: - Single widget (light wallpaper)
+
+/// One widget family centered on the wallpaper, for enlarging individually.
+struct ScreenshotSingleWidgetView: View {
+    @Environment(ScreenshotWidgetAssets.self) private var assets
+    let screen: ScreenshotScreen
+
+    var body: some View {
+        ZStack {
+            ScreenshotLightWallpaper()
+            if assets.isReady {
+                widget
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var widget: some View {
+        let lockEntry = assets.entry(partnerMessage: ScreenshotSampleData.partnerLockMessage)
+        switch screen {
+        case .lockMessage:
+            ScreenshotLockWidget(family: .accessoryRectangular) {
+                LockScreenMessageWidgetView(entry: lockEntry)
+            }
+        case .lockDistance:
+            ScreenshotLockWidget(family: .accessoryRectangular) {
+                DistanceLockScreenWidgetView(entry: lockEntry)
+            }
+        case .lockDays:
+            ScreenshotLockWidget(family: .accessoryCircular) {
+                DaysTogetherWidgetView(entry: lockEntry, layoutFamily: .accessoryCircular)
+            }
+        case .noteLarge:
+            ScreenshotHomeWidget(family: .systemLarge) {
+                DrawingWidgetView(entry: assets.entry())
+            }
+        default:
+            ScreenshotHomeWidget(family: .systemSmall) {
+                DrawingWidgetView(entry: assets.entry())
+            }
+        }
+    }
+}
+
+// MARK: - Map with photo memories
+
+/// Mirrors `MapDashboardView` (same map style, real `MemoryMapPinLabel` pins and FAB, real tab bar)
+/// with a fixed camera so all four photo pins and labels are clear of controls.
 struct ScreenshotMapView: View {
-    // Toronto waterfront region - 3 pins spread across the screen
-    // High Park: 43.6465, -79.4637 (west)
-    // Toronto Island: 43.6205, -79.3782 (center-south)
-    // Scarborough Bluffs: 43.7114, -79.2314 (east)
-    // Center between High Park and Scarborough with enough span for labels
-    @State private var position: MapCameraPosition = .region(
-        MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 43.66, longitude: -79.35),
-            span: MKCoordinateSpan(latitudeDelta: 0.22, longitudeDelta: 0.38)
+    @Environment(ScreenshotAppState.self) private var state
+
+    @State private var position: MapCameraPosition = .camera(
+        MapCamera(
+            centerCoordinate: CLLocationCoordinate2D(
+                latitude: ScreenshotLaunchArgument.double("-mapLat") ?? 43.6795,
+                longitude: ScreenshotLaunchArgument.double("-mapLon") ?? -79.3503
+            ),
+            distance: ScreenshotLaunchArgument.double("-mapDistance") ?? 60000,
+            heading: ScreenshotLaunchArgument.double("-mapHeading") ?? 45,
+            pitch: 0
         )
     )
-    
+
     var body: some View {
+        TabView(selection: .constant(AppTab.map)) {
+            Color.clear
+                .tag(AppTab.home)
+                .tabItem { Label("Us", systemImage: "heart.fill") }
+
+            mapTab
+                .tag(AppTab.map)
+                .tabItem { Label("Map", systemImage: "map.fill") }
+
+            Color.clear
+                .tag(AppTab.questions)
+                .tabItem {
+                    Label {
+                        Text("Topics")
+                    } icon: {
+                        Image(uiImage: tabBarIcon(named: "bubble.left.and.bubble.right.fill", pointSize: 18, scale: .medium))
+                    }
+                }
+
+            Color.clear
+                .tag(AppTab.me)
+                .tabItem { Label("Me", systemImage: "person.circle.fill") }
+        }
+        .tint(.pink)
+    }
+
+    private var mapTab: some View {
         ZStack(alignment: .bottomTrailing) {
-            Map(position: $position, interactionModes: []) {
-                // Memory pins - Toronto area locations
-                ForEach(ScreenshotSampleData.sampleMemories()) { memory in
+            Map(position: $position) {
+                ForEach(state.memories) { memory in
                     Annotation("", coordinate: memory.coordinate) {
-                        ScreenshotMapPin(note: memory.note)
+                        MemoryMapPinLabel(imageURL: memory.imageUrls.first, note: memory.note)
                     }
                 }
             }
             .mapStyle(.standard(elevation: .realistic))
-            .ignoresSafeArea()
-            
-            // FAB button
+            .modifier(ScreenshotCompassVisibility(hidden: ProcessInfo.processInfo.arguments.contains("-hideCompass")))
+            .ignoresSafeArea(edges: .top)
+
             MemoryMapFABButton(accent: .pink) {}
                 .padding(.trailing, 24)
-                .padding(.bottom, 100)
+                .padding(.bottom, 24)
         }
     }
 }
 
-struct ScreenshotMapPin: View {
-    let note: String?
-    
-    var body: some View {
-        VStack(spacing: 6) {
-            // Label above pin - larger for visibility at map scale
-            if let note, !note.isEmpty {
-                Text(note)
-                    .font(.system(size: 16, weight: .bold))
-                    .lineLimit(1)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(Color.white)
-                    .foregroundStyle(.black)
-                    .clipShape(Capsule())
-                    .shadow(color: .black.opacity(0.25), radius: 4, x: 0, y: 2)
-            }
-            
-            // Larger circular pin with heart
-            ZStack {
-                Circle()
-                    .fill(Color.pink)
-                    .frame(width: 44, height: 44)
-                
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 20))
-                    .foregroundStyle(.white)
-            }
-            .overlay(Circle().stroke(Color.white, lineWidth: 3))
-            .shadow(color: .black.opacity(0.35), radius: 5, x: 0, y: 3)
+/// Optionally removes MapKit's default controls (the compass shown on a rotated map).
+private struct ScreenshotCompassVisibility: ViewModifier {
+    let hidden: Bool
+
+    func body(content: Content) -> some View {
+        if hidden {
+            content.mapControls {}
+        } else {
+            content
         }
     }
 }
 
-// MARK: - Screen 5: Drawing Board + Widget
+// MARK: - Deep Dive question (revealed)
 
-struct ScreenshotDrawingView: View {
+/// The real `QuestionAnswerView`, pushed from a "Deep Dive" stack with both answers revealed.
+struct ScreenshotDeepDiveView: View {
+    @State private var viewModel: CategoryQuestionsViewModel = {
+        let viewModel = CategoryQuestionsViewModel(category: ScreenshotSampleData.deepDiveCategory())
+        viewModel.seedForScreenshots(
+            coupleId: ScreenshotSampleData.coupleId,
+            currentUserId: ScreenshotSampleData.mayaId,
+            questions: [ScreenshotSampleData.deepDiveQuestion()],
+            answers: [ScreenshotSampleData.deepDiveAnswer()]
+        )
+        return viewModel
+    }()
+    @State private var path: [Question] = [ScreenshotSampleData.deepDiveQuestion()]
+
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                // Lock screen style gradient
-                LinearGradient(
-                    colors: [Color(red: 0.10, green: 0.10, blue: 0.18), .black],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea()
-                
-                VStack(spacing: 32) {
-                    // Lock screen clock
-                    VStack(spacing: 4) {
-                        Text(Date(), format: .dateTime.weekday(.wide).month(.wide).day())
-                            .font(ForeverFont.subheader(size: 21, relativeTo: .headline))
-                        Text("9:41")
-                            .font(ForeverFont.header(size: 88, relativeTo: .largeTitle))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.top, 60)
-                    
-                    // The doodle area
-                    ScreenshotDoodleCanvas()
-                        .frame(height: 300)
-                        .padding(.horizontal, 24)
-                    
-                    Spacer()
-                    
-                    // Partner Note widget showing the doodle
-                    VStack(spacing: 8) {
-                        Text("Partner's Home Screen")
-                            .font(ForeverFont.subheader(.caption))
-                            .foregroundStyle(.white.opacity(0.6))
-                        
-                        ScreenshotDrawingWidgetPreview()
-                            .frame(width: 170, height: 170)
-                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    }
-                    
-                    Spacer()
-                        .frame(height: 80)
+        NavigationStack(path: $path) {
+            Color(UIColor.systemGroupedBackground)
+                .navigationTitle(ScreenshotSampleData.deepDiveCategory().title)
+                .navigationDestination(for: Question.self) { question in
+                    QuestionAnswerView(
+                        question: question,
+                        partnerName: ScreenshotSampleData.ethanName,
+                        userId: ScreenshotSampleData.mayaId,
+                        viewModel: viewModel
+                    )
                 }
-            }
-        }
-        .preferredColorScheme(.dark)
-    }
-}
-
-struct ScreenshotDoodleCanvas: View {
-    var body: some View {
-        Canvas { context, size in
-            // Draw a larger, clearer heart
-            let heartCenterX = size.width * 0.3
-            let heartCenterY = size.height * 0.45
-            let heartSize: CGFloat = 80
-            
-            let heartPath = Path { path in
-                path.move(to: CGPoint(x: heartCenterX, y: heartCenterY + heartSize * 0.35))
-                path.addCurve(
-                    to: CGPoint(x: heartCenterX - heartSize * 0.5, y: heartCenterY - heartSize * 0.15),
-                    control1: CGPoint(x: heartCenterX - heartSize * 0.1, y: heartCenterY + heartSize * 0.1),
-                    control2: CGPoint(x: heartCenterX - heartSize * 0.5, y: heartCenterY + heartSize * 0.15)
-                )
-                path.addCurve(
-                    to: CGPoint(x: heartCenterX, y: heartCenterY - heartSize * 0.1),
-                    control1: CGPoint(x: heartCenterX - heartSize * 0.5, y: heartCenterY - heartSize * 0.4),
-                    control2: CGPoint(x: heartCenterX - heartSize * 0.15, y: heartCenterY - heartSize * 0.35)
-                )
-                path.addCurve(
-                    to: CGPoint(x: heartCenterX + heartSize * 0.5, y: heartCenterY - heartSize * 0.15),
-                    control1: CGPoint(x: heartCenterX + heartSize * 0.15, y: heartCenterY - heartSize * 0.35),
-                    control2: CGPoint(x: heartCenterX + heartSize * 0.5, y: heartCenterY - heartSize * 0.4)
-                )
-                path.addCurve(
-                    to: CGPoint(x: heartCenterX, y: heartCenterY + heartSize * 0.35),
-                    control1: CGPoint(x: heartCenterX + heartSize * 0.5, y: heartCenterY + heartSize * 0.15),
-                    control2: CGPoint(x: heartCenterX + heartSize * 0.1, y: heartCenterY + heartSize * 0.1)
-                )
-            }
-            
-            context.stroke(heartPath, with: .color(.pink), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
-            
-            // Draw "miss u" as clear handwritten-style text using SwiftUI Text
-            let textX = size.width * 0.55
-            let textY = size.height * 0.42
-            
-            context.draw(
-                Text("miss u")
-                    .font(.system(size: 32, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white),
-                at: CGPoint(x: textX, y: textY)
-            )
         }
     }
 }
@@ -536,9 +524,11 @@ struct ScreenshotMessageView: View {
                             .font(ForeverFont.subheader(.caption))
                             .foregroundStyle(.secondary)
                         
-                        ScreenshotLockScreenMessageWidgetPreview()
-                            .frame(width: 180, height: 60)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        ScreenshotLockWidget(family: .accessoryRectangular, tint: .primary) {
+                            LockScreenMessageWidgetView(entry: ScreenshotSampleData.sampleWidgetEntry())
+                        }
+                        .padding(.horizontal, 12)
+                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                 }
                 .padding(20)

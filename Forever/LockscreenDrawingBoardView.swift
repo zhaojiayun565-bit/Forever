@@ -57,6 +57,11 @@ struct LockscreenDrawingBoardView: View {
                 currentUserId: appState.currentUser?.id ?? UUID(),
                 partnerName: appState.partnerDisplayName
             )
+            #if DEBUG
+            if let strokes = ScreenshotSampleData.boardStrokesIfScreenshotMode() {
+                manager.committedStrokes = strokes
+            }
+            #endif
             board = manager
             await manager.start()
         }
@@ -204,7 +209,7 @@ private struct DrawingCanvasView: View {
 private struct LockscreenClockView: View {
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let now = context.date
+            let now = Self.displayDate(context.date)
             VStack(spacing: 4) {
                 Text(now, format: .dateTime.weekday(.wide).month(.wide).day())
                     .font(ForeverFont.subheader(size: 21, relativeTo: .headline))
@@ -213,6 +218,15 @@ private struct LockscreenClockView: View {
             }
             .foregroundStyle(.primary)
         }
+    }
+
+    /// The clock's date; pinned to the status bar time in DEBUG screenshot mode.
+    private static func displayDate(_ date: Date) -> Date {
+        #if DEBUG
+        return ScreenshotSampleData.clockDateIfScreenshotMode() ?? date
+        #else
+        return date
+        #endif
     }
 }
 

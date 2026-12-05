@@ -1,6 +1,8 @@
 import SwiftUI
 
 /// Lists questions in a category with answer-to-reveal detail.
+/// For Daily Spark (365+ questions), only the current question and answered ones are shown
+/// to avoid performance issues and to match the Us tab's sticky question behavior.
 struct CategoryQuestionsView: View {
     @Environment(AppStateManager.self) private var state
 
@@ -17,25 +19,22 @@ struct CategoryQuestionsView: View {
         state.partnerDisplayName
     }
 
+    private var isDailySpark: Bool {
+        category.title == CategoryQuestionPacing.dailySparkCategoryTitle
+    }
+
     var body: some View {
         Group {
-            if viewModel.isLoading && viewModel.questions.isEmpty {
+            if viewModel.isLoading && viewModel.displayQuestions.isEmpty {
                 ProgressView()
-            } else if viewModel.questions.isEmpty {
+            } else if viewModel.displayQuestions.isEmpty {
                 ContentUnavailableView(
                     "No Questions",
                     systemImage: "questionmark.circle",
                     description: Text("Questions for this category will appear here.")
                 )
             } else {
-                ScrollView {
-                    VStack(spacing: 16) {
-                        ForEach(viewModel.displayOrderedQuestions) { question in
-                            questionRow(question)
-                        }
-                    }
-                    .padding(20)
-                }
+                questionList
             }
         }
         .background(Color(UIColor.systemGroupedBackground))
@@ -53,13 +52,55 @@ struct CategoryQuestionsView: View {
         }
     }
 
+    private var questionList: some View {
+        List {
+            if isDailySpark {
+                dailySparkSection
+            } else {
+                regularCategorySection
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+    }
+
+    @ViewBuilder
+    private var dailySparkSection: some View {
+        if let current = viewModel.currentDailyQuestion {
+            Section {
+                questionRow(current)
+            } header: {
+                Text("Today's Question")
+            }
+        }
+
+        let answeredQuestions = viewModel.displayQuestions.filter { viewModel.revealState(for: $0.id) == .revealed }
+        if !answeredQuestions.isEmpty {
+            Section {
+                ForEach(answeredQuestions) { question in
+                    questionRow(question)
+                }
+            } header: {
+                Text("Answered (\(answeredQuestions.count))")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var regularCategorySection: some View {
+        ForEach(viewModel.displayQuestions) { question in
+            questionRow(question)
+        }
+    }
+
     @ViewBuilder
     private func questionRow(_ question: Question) -> some View {
         let locked = viewModel.isQuestionLocked(question)
 
         if locked {
-            questionCard(question)
+            questionRowContent(question)
                 .questionCardLockOverlay(isLocked: true)
+                .listRowBackground(Color(.secondarySystemGroupedBackground))
         } else {
             NavigationLink {
                 QuestionAnswerView(
@@ -69,13 +110,13 @@ struct CategoryQuestionsView: View {
                     viewModel: viewModel
                 )
             } label: {
-                questionCard(question)
+                questionRowContent(question)
             }
-            .buttonStyle(.plain)
+            .listRowBackground(Color(.secondarySystemGroupedBackground))
         }
     }
 
-    private func questionCard(_ question: Question) -> some View {
+    private func questionRowContent(_ question: Question) -> some View {
         let revealState = viewModel.revealState(for: question.id)
 
         return HStack(spacing: 16) {
@@ -95,9 +136,6 @@ struct CategoryQuestionsView: View {
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.tertiary)
         }
-        .padding(20)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: .black.opacity(0.04), radius: 12, x: 0, y: 6)
     }
 
     @ViewBuilder

@@ -113,41 +113,42 @@ final class DiscoverQuestionsViewModel {
 }
 
 /// Loads questions and answers for a single category.
+/// For Daily Spark, uses the same sticky selector as the Us tab to ensure consistency.
 @MainActor
 @Observable
 final class CategoryQuestionsViewModel {
     private let supabase: SupabaseManager
 
     let category: QuestionCategory
-    var questions: [Question] = []
-    var answers: [UUID: CoupleAnswer] = [:]
+    private(set) var questions: [Question] = []
+    private(set) var answers: [UUID: CoupleAnswer] = [:]
     var isLoading = false
     var hasAnsweredAnyCategoryQuestionToday = false
-    var todaysDailyQuestionId: UUID?
+
+    /// The current daily question using the sticky selector (matches Us tab).
+    private(set) var currentDailyQuestion: Question?
 
     private var coupleId: UUID?
     private var currentUserId: UUID?
     private var questionsById: [UUID: Question] = [:]
     private var realtimeObserverToken: UUID?
 
+    /// Precomputed display list to avoid O(n²) on every access.
+    private(set) var displayQuestions: [Question] = []
+
+    /// Precomputed set of revealed question IDs for O(1) lookups.
+    private var revealedQuestionIds: Set<UUID> = []
+
     init(category: QuestionCategory, supabase: SupabaseManager = .shared) {
         self.category = category
         self.supabase = supabase
     }
 
+    private var isDailySpark: Bool {
+        category.title == CategoryQuestionPacing.dailySparkCategoryTitle
+    }
+
     var isGloballyLocked: Bool { hasAnsweredAnyCategoryQuestionToday }
-
-    var sortedQuestions: [Question] {
-        CategoryQuestionPacing.sortedQuestions(questions)
-    }
-
-    var displayOrderedQuestions: [Question] {
-        CategoryQuestionPacing.displayOrderedQuestions(
-            questions,
-            isLocked: { isQuestionLocked($0) },
-            hasProgress: { hasProgress(for: $0.id) }
-        )
-    }
 
     /// Whether the couple has any answer progress on this question.
     func hasProgress(for questionId: UUID) -> Bool {
@@ -168,8 +169,9 @@ final class CategoryQuestionsViewModel {
         guard let couple, let currentUserId else {
             questions = []
             answers = [:]
+            displayQuestions = []
             hasAnsweredAnyCategoryQuestionToday = false
-            todaysDailyQuestionId = nil
+            currentDailyQuestion = nil
             return
         }
 
@@ -179,26 +181,45 @@ final class CategoryQuestionsViewModel {
         defer { isLoading = false }
 
         do {
-            questions = try await supabase.fetchQuestions(categoryId: category.id)
-            let pacingInputs = try await supabase.fetchCategoryPacingInputs(coupleId: couple.id)
+            // Fetch questions and pacing data in parallel.
+            async let questionsTask = supabase.fetchQuestions(categoryId: category.id)
+            async let pacingTask = supabase.fetchCategoryPacingInputs(coupleId: couple.id)
+
+            questions = try await questionsTask
+            let pacingInputs = try await pacingTask
+
             questionsById = Dictionary(uniqueKeysWithValues: pacingInputs.questions.map { ($0.id, $0) })
             hasAnsweredAnyCategoryQuestionToday = CategoryQuestionPacing.hasAnsweredAnyCategoryQuestionToday(
                 answers: pacingInputs.answers,
                 questionsById: questionsById
             )
 
-            let dailyPool = try await supabase.fetchDailyQuestions()
-            todaysDailyQuestionId = CategoryQuestionPacing.todaysDailyQuestionId(
-                dailyPool: dailyPool,
-                coupleId: couple.id
-            )
-
+            // Build answers dictionary for this category's questions.
             let questionIds = Set(questions.map(\.id))
             answers = Dictionary(
                 uniqueKeysWithValues: pacingInputs.answers
                     .filter { questionIds.contains($0.questionId) }
                     .map { ($0.questionId, $0) }
             )
+
+            // Precompute revealed IDs for fast lookups.
+            revealedQuestionIds = Set(answers.filter { $0.value.isRevealed }.map { $0.key })
+
+            if isDailySpark {
+                // Use the same sticky selector as the Us tab for consistency.
+                currentDailyQuestion = DailyQuestionSelector.currentQuestion(
+                    from: questions,
+                    answeredQuestionIds: revealedQuestionIds,
+                    coupleId: couple.id
+                )
+                // For Daily Spark, only show the current question and answered ones.
+                // This avoids building 365+ views and matches the intended UX.
+                computeDailySparkDisplayList()
+            } else {
+                currentDailyQuestion = nil
+                computeRegularDisplayList()
+            }
+
             await startRealtime(coupleId: couple.id)
         } catch {
             Log.data.error("Failed to load category questions: \(String(describing: error))")
@@ -215,12 +236,21 @@ final class CategoryQuestionsViewModel {
 
     /// Whether a question row should be blurred and untappable.
     func isQuestionLocked(_ question: Question) -> Bool {
-        CategoryQuestionPacing.isQuestionLocked(
+        if isDailySpark {
+            // For Daily Spark, only the current question is unlocked.
+            // All others are either revealed (tappable to review) or hidden.
+            if hasProgress(for: question.id) { return false }
+            return question.id != currentDailyQuestion?.id
+        }
+
+        // For regular categories, use the existing pacing logic.
+        let sorted = CategoryQuestionPacing.sortedQuestions(questions)
+        return CategoryQuestionPacing.isQuestionLocked(
             question: question,
-            sortedQuestions: sortedQuestions,
+            sortedQuestions: sorted,
             answers: answers,
             hasAnsweredAnyCategoryQuestionToday: hasAnsweredAnyCategoryQuestionToday,
-            todaysDailyQuestionId: todaysDailyQuestionId,
+            todaysDailyQuestionId: nil,
             categoryTitle: category.title
         )
     }
@@ -233,6 +263,9 @@ final class CategoryQuestionsViewModel {
                 response: text
             )
             answers[questionId] = updated
+            if updated.isRevealed {
+                revealedQuestionIds.insert(questionId)
+            }
             await refreshAnswers()
             return true
         } catch {
@@ -263,8 +296,48 @@ final class CategoryQuestionsViewModel {
                     .filter { questionIds.contains($0.questionId) }
                     .map { ($0.questionId, $0) }
             )
+
+            revealedQuestionIds = Set(answers.filter { $0.value.isRevealed }.map { $0.key })
+
+            if isDailySpark {
+                currentDailyQuestion = DailyQuestionSelector.currentQuestion(
+                    from: questions,
+                    answeredQuestionIds: revealedQuestionIds,
+                    coupleId: coupleId
+                )
+                computeDailySparkDisplayList()
+            } else {
+                computeRegularDisplayList()
+            }
         } catch {
             Log.data.error("Failed to refresh category answers: \(String(describing: error))")
         }
+    }
+
+    /// For Daily Spark: show only current question + answered ones (not 365 locked rows).
+    private func computeDailySparkDisplayList() {
+        var result: [Question] = []
+
+        // Current question first (if not already revealed).
+        if let current = currentDailyQuestion, !revealedQuestionIds.contains(current.id) {
+            result.append(current)
+        }
+
+        // Then all revealed questions, sorted by stable ID order.
+        let revealed = questions
+            .filter { revealedQuestionIds.contains($0.id) }
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+        result.append(contentsOf: revealed)
+
+        displayQuestions = result
+    }
+
+    /// For regular categories: use the existing display ordering logic.
+    private func computeRegularDisplayList() {
+        displayQuestions = CategoryQuestionPacing.displayOrderedQuestions(
+            questions,
+            isLocked: { isQuestionLocked($0) },
+            hasProgress: { hasProgress(for: $0.id) }
+        )
     }
 }

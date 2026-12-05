@@ -35,7 +35,9 @@ enum CategoryQuestionPacing {
         }
     }
 
-    /// Today's Us-tab daily question id (nil if pool empty).
+    /// Legacy: Today's Us-tab daily question id using date-based rotation.
+    /// Prefer `DailyQuestionSelector.currentQuestion()` for sticky behavior.
+    @available(*, deprecated, message: "Use DailyQuestionSelector.currentQuestion() for sticky daily questions")
     static func todaysDailyQuestionId(
         dailyPool: [Question],
         coupleId: UUID,

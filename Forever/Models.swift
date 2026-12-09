@@ -240,6 +240,19 @@ nonisolated struct CoupleAnswer: Codable, Identifiable, Hashable {
         return false
     }
 
+    /// Reveal state for `userId`, mapping partner_a / partner_b to "me" versus "partner".
+    func revealState(for userId: UUID) -> AnswerRevealState {
+        if isRevealed { return .revealed }
+        if hasAnswered(userId: userId) { return .waiting }
+        let partnerAnsweredAt: Date?
+        switch userId {
+        case partnerAId: partnerAnsweredAt = partnerBAnsweredAt
+        case partnerBId: partnerAnsweredAt = partnerAAnsweredAt
+        default: partnerAnsweredAt = nil
+        }
+        return partnerAnsweredAt != nil ? .partnerAnswered : .unanswered
+    }
+
     /// Whether either partner submitted an answer on the given UTC calendar day.
     func wasAnsweredOnUTC(day: Date = .now) -> Bool {
         var calendar = Calendar(identifier: .gregorian)

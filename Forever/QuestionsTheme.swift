@@ -14,11 +14,20 @@ enum QuestionsTheme {
     }
 }
 
-/// Answer-to-reveal state for a single question.
-enum AnswerRevealState: Equatable {
+/// Answer-to-reveal state for a single question, from the current user's point of view.
+nonisolated enum AnswerRevealState: Equatable, Sendable {
+    /// Neither partner has answered.
     case unanswered
+    /// The partner answered; the current user still needs to.
+    case partnerAnswered
+    /// The current user answered; waiting on the partner.
     case waiting
     case revealed
+
+    /// Whether the current user can still submit an answer.
+    var awaitsMyAnswer: Bool {
+        self == .unanswered || self == .partnerAnswered
+    }
 }
 
 /// Picks the same daily question for both partners.

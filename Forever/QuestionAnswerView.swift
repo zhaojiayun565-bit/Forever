@@ -29,7 +29,7 @@ struct QuestionAnswerView: View {
     }
 
     private var isSubmissionLocked: Bool {
-        revealState == .unanswered && viewModel.isQuestionLocked(question)
+        revealState.awaitsMyAnswer && viewModel.isQuestionLocked(question)
     }
 
     private var answer: CoupleAnswer? {
@@ -41,7 +41,7 @@ struct QuestionAnswerView: View {
     }
 
     private var hasUnsavedDraft: Bool {
-        revealState == .unanswered && !trimmedResponse.isEmpty
+        revealState.awaitsMyAnswer && !trimmedResponse.isEmpty
     }
 
     var body: some View {
@@ -70,9 +70,9 @@ struct QuestionAnswerView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .navigationBarBackButtonHidden(revealState == .unanswered)
+        .navigationBarBackButtonHidden(revealState.awaitsMyAnswer)
         .toolbar {
-            if revealState == .unanswered {
+            if revealState.awaitsMyAnswer {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: attemptBack) {
                         Image(systemName: "chevron.left")
@@ -96,7 +96,7 @@ struct QuestionAnswerView: View {
     @ViewBuilder
     private var contentForState: some View {
         switch revealState {
-        case .unanswered:
+        case .unanswered, .partnerAnswered:
             unansweredContent
         case .waiting:
             waitingContent
@@ -107,6 +107,11 @@ struct QuestionAnswerView: View {
 
     private var unansweredContent: some View {
         VStack(spacing: OnboardingLayout.bodyStackSpacing) {
+            if revealState == .partnerAnswered {
+                PartnerAnsweredNotice(partnerName: partnerName)
+                    .padding(.horizontal, OnboardingLayout.horizontalPadding)
+            }
+
             if isSubmissionLocked {
                 lockedSubmissionContent
             } else {

@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// Lists questions in a category with answer-to-reveal detail.
-/// For Daily Spark (365+ questions), only the current question and answered ones are shown
-/// to avoid performance issues and to match the Us tab's sticky question behavior.
+/// Daily Spark (365+ questions) lazily shows only today's sticky question and the answered ones.
 struct CategoryQuestionsView: View {
     @Environment(AppStateManager.self) private var state
 
@@ -19,22 +18,27 @@ struct CategoryQuestionsView: View {
         state.partnerDisplayName
     }
 
-    private var isDailySpark: Bool {
-        category.title == CategoryQuestionPacing.dailySparkCategoryTitle
-    }
-
     var body: some View {
         Group {
-            if viewModel.isLoading && viewModel.displayQuestions.isEmpty {
+            if viewModel.isLoading && viewModel.questions.isEmpty {
                 ProgressView()
-            } else if viewModel.displayQuestions.isEmpty {
+            } else if viewModel.questions.isEmpty {
                 ContentUnavailableView(
                     "No Questions",
                     systemImage: "questionmark.circle",
                     description: Text("Questions for this category will appear here.")
                 )
+            } else if viewModel.isDailySpark {
+                dailySparkList
             } else {
-                questionList
+                ScrollView {
+                    VStack(spacing: 16) {
+                        ForEach(viewModel.displayQuestions) { question in
+                            questionRow(question)
+                        }
+                    }
+                    .padding(20)
+                }
             }
         }
         .background(Color(UIColor.systemGroupedBackground))
@@ -52,45 +56,34 @@ struct CategoryQuestionsView: View {
         }
     }
 
-    private var questionList: some View {
-        List {
-            if isDailySpark {
-                dailySparkSection
-            } else {
-                regularCategorySection
-            }
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-    }
-
-    @ViewBuilder
-    private var dailySparkSection: some View {
-        if let current = viewModel.currentDailyQuestion {
-            Section {
-                questionRow(current)
-            } header: {
-                Text("Today's Question")
-            }
-        }
-
-        let answeredQuestions = viewModel.displayQuestions.filter { viewModel.revealState(for: $0.id) == .revealed }
-        if !answeredQuestions.isEmpty {
-            Section {
-                ForEach(answeredQuestions) { question in
-                    questionRow(question)
+    /// Lazy list of today's question plus answered ones, using the same cards as other topics.
+    private var dailySparkList: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                if let current = viewModel.currentDailyQuestion {
+                    sectionHeader("Today's Question")
+                    questionRow(current)
                 }
-            } header: {
-                Text("Answered (\(answeredQuestions.count))")
+
+                if !viewModel.answeredDailyQuestions.isEmpty {
+                    sectionHeader("Answered (\(viewModel.answeredDailyQuestions.count))")
+                        .padding(.top, 8)
+                    ForEach(viewModel.answeredDailyQuestions) { question in
+                        questionRow(question)
+                    }
+                }
             }
+            .padding(20)
         }
     }
 
-    @ViewBuilder
-    private var regularCategorySection: some View {
-        ForEach(viewModel.displayQuestions) { question in
-            questionRow(question)
-        }
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(ForeverFont.subheader(.footnote))
+            .textCase(.uppercase)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
+            .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder
@@ -98,9 +91,8 @@ struct CategoryQuestionsView: View {
         let locked = viewModel.isQuestionLocked(question)
 
         if locked {
-            questionRowContent(question)
+            questionCard(question)
                 .questionCardLockOverlay(isLocked: true)
-                .listRowBackground(Color(.secondarySystemGroupedBackground))
         } else {
             NavigationLink {
                 QuestionAnswerView(
@@ -110,50 +102,17 @@ struct CategoryQuestionsView: View {
                     viewModel: viewModel
                 )
             } label: {
-                questionRowContent(question)
+                questionCard(question)
             }
-            .listRowBackground(Color(.secondarySystemGroupedBackground))
+            .buttonStyle(.plain)
         }
     }
 
-    private func questionRowContent(_ question: Question) -> some View {
-        let revealState = viewModel.revealState(for: question.id)
-
-        return HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(question.questionText)
-                    .font(ForeverFont.header(.headline))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-
-                statusSubtitle(for: revealState)
-            }
-
-            Spacer()
-
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
-        }
-    }
-
-    @ViewBuilder
-    private func statusSubtitle(for revealState: AnswerRevealState) -> some View {
-        switch revealState {
-        case .unanswered:
-            Text("Not answered")
-                .font(ForeverFont.subheader(.subheadline))
-                .foregroundStyle(.secondary)
-        case .waiting:
-            (Text("Waiting for ")
-                + Text(partnerName).foregroundStyle(QuestionsTheme.accent))
-                .font(ForeverFont.subheader(.subheadline))
-                .foregroundStyle(.secondary)
-        case .revealed:
-            Text("Revealed")
-                .font(ForeverFont.subheader(.subheadline))
-                .foregroundStyle(QuestionsTheme.accent)
-        }
+    private func questionCard(_ question: Question) -> some View {
+        CategoryQuestionCard(
+            questionText: question.questionText,
+            revealState: viewModel.revealState(for: question.id),
+            partnerName: partnerName
+        )
     }
 }

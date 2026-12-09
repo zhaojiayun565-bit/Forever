@@ -101,10 +101,7 @@ final class DailyQuestionViewModel {
     /// Reveal state derived from the current answer row.
     var revealState: AnswerRevealState {
         guard let currentUserId else { return .unanswered }
-        guard let answer else { return .unanswered }
-        if answer.isRevealed { return .revealed }
-        if answer.hasAnswered(userId: currentUserId) { return .waiting }
-        return .unanswered
+        return answer?.revealState(for: currentUserId) ?? .unanswered
     }
 
     private func startRealtime(coupleId: UUID) async {

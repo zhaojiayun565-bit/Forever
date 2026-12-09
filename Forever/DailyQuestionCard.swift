@@ -64,15 +64,13 @@ struct DailyQuestionCard: View {
     private var contentForState: some View {
         switch revealState {
         case .unanswered:
-            Button(action: onAnswerTapped) {
-                Text("Answer")
-                    .font(ForeverFont.cta(.headline))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(QuestionsTheme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            answerButton
+
+        case .partnerAnswered:
+            VStack(alignment: .leading, spacing: 12) {
+                PartnerAnsweredNotice(partnerName: partnerName)
+                answerButton
             }
-            .buttonStyle(ScaleButtonStyle())
 
         case .waiting:
             HStack(spacing: 8) {
@@ -90,6 +88,18 @@ struct DailyQuestionCard: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }
+    }
+
+    private var answerButton: some View {
+        Button(action: onAnswerTapped) {
+            Text("Answer")
+                .font(ForeverFont.cta(.headline))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(QuestionsTheme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(ScaleButtonStyle())
     }
 
     private var revealedAnswers: some View {

@@ -34,6 +34,14 @@ type CoupleAnswerRow = {
   partner_a_response?: string | null
   partner_b_id: string
   partner_b_response?: string | null
+  partner_a_answered_at?: string | null
+  partner_b_answered_at?: string | null
+}
+
+type QuestionRow = {
+  question_text: string
+  is_daily: boolean
+  question_categories?: { title?: string | null } | null
 }
 
 type MemoryCommentRow = {
@@ -163,6 +171,15 @@ async function fetchPushTarget(userId: string): Promise<PushTarget | null> {
   return { userId, token: data.device_token, environment: data.apns_environment ?? null }
 }
 
+/** How the recipient names their partner right now: their own nickname from Settings, else the partner's display name. */
+async function partnerNameFor(recipientId: string, partnerId: string): Promise<string> {
+  const [{ data: recipient }, { data: partner }] = await Promise.all([
+    supabase.from("profiles").select("partner_nickname").eq("id", recipientId).maybeSingle(),
+    supabase.from("profiles").select("display_name").eq("id", partnerId).maybeSingle(),
+  ])
+  return recipient?.partner_nickname?.trim() || partner?.display_name?.trim() || "Your partner"
+}
+
 async function sendAlertToRecipient(
   recipientId: string,
   event: AlertPushEvent,
@@ -181,18 +198,19 @@ async function sendAlertToRecipient(
 }
 
 async function handleProfilesWebhook(record: ProfileRow, oldRecord: Record<string, unknown>): Promise<Response> {
-  const senderName = (record.display_name || "Your partner").trim()
-  let event: PushEvent | null = null
+  let buildAlert: ((senderName: string) => AlertPushEvent) | null = null
+  let isLocation = false
   if (record.latest_note_url && record.latest_note_url !== oldRecord.latest_note_url) {
-    event = { type: "note", title: "New Drawing", body: `${senderName} sent you a drawing!`, route: "drawingboard" }
+    buildAlert = (name) => ({ type: "note", title: "New Drawing", body: `${name} sent you a drawing!`, route: "drawingboard" })
   } else if (record.drawing_started_at && record.drawing_started_at !== oldRecord.drawing_started_at) {
-    event = { type: "drawing_started", title: `${senderName} is drawing`, body: "Tap to join them on the board", route: "drawingboard" }
+    buildAlert = (name) => ({ type: "drawing_started", title: `${name} is drawing`, body: "Tap to join them on the board", route: "drawingboard" })
   } else if (record.latest_message && record.latest_message !== oldRecord.latest_message) {
-    event = { type: "note", title: `${senderName}`, body: record.latest_message, route: "home" }
+    const message = record.latest_message
+    buildAlert = (name) => ({ type: "note", title: name, body: message, route: "home" })
   } else if (locationChanged(record as unknown as Record<string, unknown>, oldRecord)) {
-    event = { type: "location" }
+    isLocation = true
   }
-  if (!event) return new Response("No syncable change, ignoring.", { status: 200 })
+  if (!buildAlert && !isLocation) return new Response("No syncable change, ignoring.", { status: 200 })
 
   const { data: couple, error: coupleError } = await supabase
     .from("couples").select("*")
@@ -202,11 +220,11 @@ async function handleProfilesWebhook(record: ProfileRow, oldRecord: Record<strin
 
   const partnerId = couple.user1_id === record.id ? couple.user2_id : couple.user1_id
   const { data: partner, error: partnerError } = await supabase
-    .from("profiles").select("device_token, apns_environment, latitude, longitude").eq("id", partnerId).single()
+    .from("profiles").select("device_token, apns_environment, latitude, longitude, partner_nickname").eq("id", partnerId).single()
   if (partnerError || !partner?.device_token) return new Response("No device token.", { status: 200 })
   const target: PushTarget = { userId: partnerId, token: partner.device_token, environment: partner.apns_environment ?? null }
 
-  if (event.type === "location") {
+  if (isLocation || !buildAlert) {
     let partnerDistance: number | null = null
     if (partner.latitude != null && partner.longitude != null && record.latitude != null && record.longitude != null) {
       partnerDistance = distanceMiles(partner.latitude, partner.longitude, record.latitude, record.longitude)
@@ -221,6 +239,9 @@ async function handleProfilesWebhook(record: ProfileRow, oldRecord: Record<strin
     }, "background")
   }
 
+  // The recipient's nickname for the sender, read at send time; the sender's own name is only a fallback.
+  const senderName = partner.partner_nickname?.trim() || record.display_name?.trim() || "Your partner"
+  const event = buildAlert(senderName)
   return await sendApns(target, {
     aps: { alert: { title: event.title, body: event.body }, sound: "default", "content-available": 1 },
     type: event.type,
@@ -230,28 +251,53 @@ async function handleProfilesWebhook(record: ProfileRow, oldRecord: Record<strin
   }, "alert")
 }
 
-async function handleCoupleAnswersWebhook(record: CoupleAnswerRow): Promise<Response> {
-  const aAnswered = record.partner_a_response != null
-  const bAnswered = record.partner_b_response != null
-  if (aAnswered === bAnswered) return new Response("Not a single-answer state, ignoring.", { status: 200 })
+/** Shortens a question for notification copy. */
+function questionSnippet(text: string): string {
+  const trimmed = text.trim()
+  return trimmed.length > 90 ? `${trimmed.slice(0, 89)}…` : trimmed
+}
+
+/** Partner just answered a question (any topic): tell the other partner, or announce the reveal if both are in. */
+async function handleCoupleAnswersWebhook(record: CoupleAnswerRow, oldRecord: Partial<CoupleAnswerRow>): Promise<Response> {
+  const aNew = record.partner_a_answered_at != null && oldRecord.partner_a_answered_at == null
+  const bNew = record.partner_b_answered_at != null && oldRecord.partner_b_answered_at == null
+  if (aNew === bNew) return new Response("No single new answer, ignoring.", { status: 200 })
+
+  const actorId = aNew ? record.partner_a_id : record.partner_b_id
+  const recipientId = aNew ? record.partner_b_id : record.partner_a_id
+  const isReveal = record.partner_a_answered_at != null && record.partner_b_answered_at != null
 
   const { data: question, error: questionError } = await supabase
-    .from("questions").select("is_daily").eq("id", record.question_id).single()
-  if (questionError || !question?.is_daily) return new Response("Not a daily question, ignoring.", { status: 200 })
+    .from("questions").select("question_text, is_daily, question_categories(title)")
+    .eq("id", record.question_id).single()
+  if (questionError || !question) return new Response("Question not found, ignoring.", { status: 200 })
+  const questionRow = question as QuestionRow
 
-  const actorId = aAnswered ? record.partner_a_id : record.partner_b_id
-  const recipientId = aAnswered ? record.partner_b_id : record.partner_a_id
-  const { data: actor, error: actorError } = await supabase.from("profiles").select("display_name").eq("id", actorId).single()
-  if (actorError) throw new Error("Actor profile not found")
-  const senderName = (actor?.display_name || "Your partner").trim()
-
-  return await sendAlertToRecipient(recipientId, {
-    type: "question_reveal",
-    title: "Daily Question",
-    body: `${senderName} just answered today's question! 👀 Answer yours to unlock what they said.`,
-    route: "home",
-    questionId: record.question_id,
-  })
+  const senderName = await partnerNameFor(recipientId, actorId)
+  let event: AlertPushEvent
+  if (questionRow.is_daily) {
+    event = {
+      type: "question_reveal",
+      title: "Daily Question",
+      body: isReveal
+        ? `${senderName} answered today's question too! 💞 Tap to see both answers.`
+        : `${senderName} just answered today's question! 👀 Answer yours to unlock what they said.`,
+      route: "home",
+      questionId: record.question_id,
+    }
+  } else {
+    const snippet = questionSnippet(questionRow.question_text)
+    event = {
+      type: "question_reveal",
+      title: questionRow.question_categories?.title?.trim() || "Questions",
+      body: isReveal
+        ? `${senderName} answered “${snippet}” too! 💞 Tap to see both answers.`
+        : `${senderName} answered “${snippet}” 👀 Answer yours to unlock what they said.`,
+      route: "questions",
+      questionId: record.question_id,
+    }
+  }
+  return await sendAlertToRecipient(recipientId, event)
 }
 
 async function handleCouplesWebhook(record: CoupleRow, oldRecord: CoupleRow): Promise<Response> {
@@ -262,9 +308,7 @@ async function handleCouplesWebhook(record: CoupleRow, oldRecord: CoupleRow): Pr
 
   const actorId = record.board_wallpaper_updated_by
   const recipientId = record.user1_id === actorId ? record.user2_id : record.user1_id
-  const { data: actor, error: actorError } = await supabase.from("profiles").select("display_name").eq("id", actorId).single()
-  if (actorError) throw new Error("Actor profile not found")
-  const senderName = (actor?.display_name || "Your partner").trim()
+  const senderName = await partnerNameFor(recipientId, actorId)
 
   return await sendAlertToRecipient(recipientId, {
     type: "wallpaper",
@@ -287,11 +331,7 @@ async function handleMemoryCommentsWebhook(record: MemoryCommentRow): Promise<Re
   const recipientId = couple.user1_id === record.author_id ? couple.user2_id : couple.user1_id
   if (!recipientId || recipientId === record.author_id) return new Response("No partner, ignoring.", { status: 200 })
 
-  const [{ data: actor }, { data: recipient }] = await Promise.all([
-    supabase.from("profiles").select("display_name").eq("id", record.author_id).single(),
-    supabase.from("profiles").select("partner_nickname").eq("id", recipientId).single(),
-  ])
-  const senderName = (recipient?.partner_nickname?.trim() || actor?.display_name?.trim() || "Your partner")
+  const senderName = await partnerNameFor(recipientId, record.author_id)
   const text = record.body.trim()
   const preview = text.length > 180 ? `${text.slice(0, 179)}…` : text
 
@@ -335,7 +375,9 @@ serve(async (req) => {
 
     const table = payload.table as string | undefined
     if (table === "profiles") return await handleProfilesWebhook(payload.record as ProfileRow, payload.old_record ?? {})
-    if (table === "couple_answers") return await handleCoupleAnswersWebhook(payload.record as CoupleAnswerRow)
+    if (table === "couple_answers") {
+      return await handleCoupleAnswersWebhook(payload.record as CoupleAnswerRow, (payload.old_record ?? {}) as Partial<CoupleAnswerRow>)
+    }
     if (table === "couples") return await handleCouplesWebhook(payload.record as CoupleRow, (payload.old_record ?? {}) as CoupleRow)
     if (table === "memory_comments") return await handleMemoryCommentsWebhook(payload.record as MemoryCommentRow)
 

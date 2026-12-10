@@ -2,8 +2,11 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-enum AppTab: Hashable {
+enum AppTab: Hashable, CaseIterable {
     case home, map, questions, me
+
+    /// Position in the tab bar; case order matches the `TabView` order.
+    var tabBarIndex: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
 struct ContentView: View {
@@ -125,7 +128,7 @@ struct ContentView: View {
             .tint(.pink)
             .background {
                 TabBarItemDot(
-                    itemTitle: "Map",
+                    itemIndex: AppTab.map.tabBarIndex,
                     isVisible: state.hasUnseenMemoryActivity,
                     refreshToken: selectedTab
                 )

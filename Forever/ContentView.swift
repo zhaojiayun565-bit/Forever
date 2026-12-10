@@ -136,7 +136,7 @@ struct ContentView: View {
 
     /// Re-registers for remote notifications on launch when the user granted full or provisional permission.
     private func registerForPushIfAuthorized() async {
-        await NotificationAuthorizationManager.registerForRemoteIfEligible()
+        await NotificationAuthorizationManager.registerForRemoteNotifications()
     }
 
     /// Opens the map tab and the memory from a comment notification, once pairing is in place.

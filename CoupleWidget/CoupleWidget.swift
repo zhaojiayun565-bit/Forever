@@ -20,11 +20,13 @@ struct Provider: TimelineProvider {
         return AnniversaryCalendar.localDate(fromStored: Date(timeIntervalSince1970: timestamp))
     }
 
+    private static let previewMyCoordinate = CLLocationCoordinate2D(latitude: 37.3349, longitude: -122.0090)
+    private static let previewPartnerCoordinate = CLLocationCoordinate2D(latitude: 37.7749, longitude: -122.4194)
+
     func placeholder(in context: Context) -> SimpleEntry {
         let defaults = AppGroup.defaults
         return SimpleEntry(
             date: Date(),
-            distance: 1234.0,
             noteImage: nil,
             distanceUnit: "mi",
             myName: "Me",
@@ -34,16 +36,16 @@ struct Provider: TimelineProvider {
             myAvatarImage: nil,
             partnerAvatarImage: nil,
             anniversaryDate: Self.previewAnniversaryDate(from: defaults),
-            myCoordinate: nil,
-            partnerCoordinate: nil,
+            myCoordinate: Self.previewMyCoordinate,
+            partnerCoordinate: Self.previewPartnerCoordinate,
             mapSnapshot: nil
         )
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SimpleEntry) -> ()) {
         let defaults = AppGroup.defaults
-        let myCoord = CLLocationCoordinate2D(latitude: 37.3349, longitude: -122.0090)
-        let partnerCoord = CLLocationCoordinate2D(latitude: 37.7749, longitude: -122.4194)
+        let myCoord = Self.previewMyCoordinate
+        let partnerCoord = Self.previewPartnerCoordinate
         Task {
             let snapshot = try? await Self.makeMapSnapshot(
                 myCoord: myCoord,
@@ -52,7 +54,6 @@ struct Provider: TimelineProvider {
             )
             completion(SimpleEntry(
                 date: Date(),
-                distance: 1234.0,
                 noteImage: nil,
                 distanceUnit: "mi",
                 myName: "Me",
@@ -72,7 +73,6 @@ struct Provider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> ()) {
         Task {
             let defaults = AppGroup.defaults
-            let distance = defaults?.double(forKey: WidgetDefaultsKey.partnerDistance) ?? 0.0
             let distanceUnit = defaults?.string(forKey: WidgetDefaultsKey.distanceUnit) ?? "mi"
             let myName = defaults?.string(forKey: WidgetDefaultsKey.myName) ?? "Me"
             let partnerName = defaults?.string(forKey: WidgetDefaultsKey.partnerName) ?? "P"
@@ -82,8 +82,8 @@ struct Provider: TimelineProvider {
             let myCoordinate = Self.coordinate(
                 in: defaults, latKey: WidgetDefaultsKey.myLatitude, lonKey: WidgetDefaultsKey.myLongitude
             )
-            let partnerLocationUpdatedAt = (defaults?.object(forKey: WidgetDefaultsKey.partnerLocationUpdatedAt) as? Double)
-                .map(Date.init(timeIntervalSince1970:))
+            let partnerLocationUpdatedAt = Self.date(in: defaults, key: WidgetDefaultsKey.partnerLocationUpdatedAt)
+            let myLocationUpdatedAt = Self.date(in: defaults, key: WidgetDefaultsKey.myLocationUpdatedAt)
             let partnerCoordinate = Self.coordinate(
                 in: defaults, latKey: WidgetDefaultsKey.partnerLatitude, lonKey: WidgetDefaultsKey.partnerLongitude
             )
@@ -122,7 +122,6 @@ struct Provider: TimelineProvider {
             let now = Date()
             let entry = SimpleEntry(
                 date: now,
-                distance: distance,
                 noteImage: downloadedImage,
                 distanceUnit: distanceUnit,
                 myName: myName,
@@ -135,7 +134,8 @@ struct Provider: TimelineProvider {
                 myCoordinate: myCoordinate,
                 partnerCoordinate: partnerCoordinate,
                 mapSnapshot: mapSnapshot,
-                partnerLocationUpdatedAt: partnerLocationUpdatedAt
+                partnerLocationUpdatedAt: partnerLocationUpdatedAt,
+                myLocationUpdatedAt: myLocationUpdatedAt
             )
 
             // Schedule entries at midnight boundaries so "Days Together" increments without app launch.
@@ -146,8 +146,12 @@ struct Provider: TimelineProvider {
                     return refreshed
                 }
 
-            // Extra entries for "Updated Xh ago" label accuracy on distance widgets.
-            let ageEntries = SimpleEntry.ageLabelChangeDates(after: now, updatedAt: partnerLocationUpdatedAt)
+            // Extra entries so "Updated Xh ago" and "Together" age out without an app launch.
+            let ageEntries = SimpleEntry.proximityChangeDates(
+                after: now,
+                myUpdatedAt: myLocationUpdatedAt,
+                partnerUpdatedAt: partnerLocationUpdatedAt
+            )
                 .map { date -> SimpleEntry in
                     var aged = entry
                     aged.date = date
@@ -158,6 +162,11 @@ struct Provider: TimelineProvider {
             let allEntries = ([entry] + midnightEntries + ageEntries).sorted { $0.date < $1.date }
             completion(Timeline(entries: allEntries, policy: .atEnd))
         }
+    }
+
+    /// Reads a date stored as seconds since 1970 in the App Group defaults.
+    private static func date(in defaults: UserDefaults?, key: String) -> Date? {
+        (defaults?.object(forKey: key) as? Double).map(Date.init(timeIntervalSince1970:))
     }
 
     /// Reads a coordinate stored as two doubles in the App Group defaults.
@@ -316,32 +325,35 @@ struct LockScreenMessageWidgetView: View {
 struct DistanceLockScreenWidgetView: View {
     var entry: Provider.Entry
 
-    var distanceText: String { entry.lockScreenDistanceText }
+    private var proximity: CoupleProximity { entry.proximity }
 
-    // Calculate dynamic spacing based on distance.
-    // 5000+ miles = max spacing. 0 miles = min spacing (touching the heart).
+    /// Spacing between avatars and the heart: 5000+ miles is widest, together touches the heart.
     var dynamicSpacing: CGFloat {
-        guard entry.hasDistanceData else { return 20 }
-        if entry.isTogether { return 2.0 }
+        guard let meters = proximity.meters else { return 20 }
 
-        let maxDistance: Double = 5000.0
+        let maxMeters: Double = 5000 * 1609.344
         let maxSpacing: CGFloat = 25.0
         let minSpacing: CGFloat = 2.0
-        let percentage = min(max(entry.distance / maxDistance, 0.0), 1.0)
+        let percentage = min(max(meters / maxMeters, 0.0), 1.0)
         return minSpacing + (maxSpacing - minSpacing) * CGFloat(percentage)
+    }
+
+    /// Caption before the distance: location age when old, "LOCATION OFF" when missing.
+    private var caption: String {
+        if let age = proximity.ageText { return age.uppercased() }
+        return proximity.status == .unavailable ? "LOCATION OFF" : "DISTANCE"
     }
 
     var body: some View {
         VStack(spacing: 6) {
-            if entry.isTogether {
-                Text(SimpleEntry.togetherMessage)
-                    .font(ForeverFont.header(size: 12, relativeTo: .caption))
+            if proximity.isTogether {
+                TogetherLabel(font: ForeverFont.header(size: 12, relativeTo: .caption), heartColor: .primary)
             } else {
                 HStack(spacing: 4) {
-                    Text(entry.partnerLocationAge?.uppercased() ?? "DISTANCE")
+                    Text(caption)
                         .font(ForeverFont.bold(size: 10, relativeTo: .caption2))
                         .foregroundStyle(.secondary)
-                    Text(distanceText)
+                    Text(entry.distanceText)
                         .font(ForeverFont.header(size: 12, relativeTo: .caption))
                 }
             }

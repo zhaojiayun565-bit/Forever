@@ -21,6 +21,7 @@ nonisolated enum AppGroup {
 
 /// UserDefaults keys written by the main app and read by widget extensions.
 nonisolated enum WidgetDefaultsKey {
+    /// Legacy: rounded miles, no longer written (widgets compute distance from coordinates). Cleared on unpair/sign-out.
     static let partnerDistance = "partnerDistance"
     static let partnerLatitude = "partnerLatitude"
     static let partnerLongitude = "partnerLongitude"
@@ -29,6 +30,7 @@ nonisolated enum WidgetDefaultsKey {
     static let partnerNoteUrl = "partnerNoteUrl"
     static let partnerMessage = "partnerMessage"
     static let partnerLocationUpdatedAt = "partnerLocationUpdatedAt"
+    static let myLocationUpdatedAt = "myLocationUpdatedAt"
     static let partnerName = "partnerName"
     static let myName = "myName"
     static let myMessage = "myMessage"

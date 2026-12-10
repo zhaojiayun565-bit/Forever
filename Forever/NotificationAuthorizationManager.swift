@@ -10,7 +10,7 @@ enum NotificationAuthorizationManager {
     /// Requests alert permission at paywall once; falls back to provisional when denied.
     static func requestAtPaywallIfNeeded() async {
         guard !UserDefaults.standard.bool(forKey: didRequestAtPaywallKey) else {
-            await registerForRemoteIfEligible()
+            await registerForRemoteNotifications()
             return
         }
 
@@ -23,34 +23,29 @@ enum NotificationAuthorizationManager {
         case .notDetermined:
             let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
             if granted {
-                await registerForRemoteIfEligible()
+                await registerForRemoteNotifications()
             } else {
                 await requestProvisionalAuthorization()
             }
         case .authorized, .provisional, .ephemeral:
-            await registerForRemoteIfEligible()
+            await registerForRemoteNotifications()
         case .denied:
             await requestProvisionalAuthorization()
         @unknown default:
-            await registerForRemoteIfEligible()
+            await registerForRemoteNotifications()
         }
     }
 
-    /// Registers for APNs when full or provisional authorization is active.
-    static func registerForRemoteIfEligible() async {
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        switch settings.authorizationStatus {
-        case .authorized, .provisional, .ephemeral:
-            UIApplication.shared.registerForRemoteNotifications()
-        default:
-            break
-        }
+    /// Registers for APNs regardless of alert permission: silent location pushes that keep the
+    /// partner's widget fresh need a device token even when banners are declined.
+    static func registerForRemoteNotifications() async {
+        UIApplication.shared.registerForRemoteNotifications()
     }
 
     private static func requestProvisionalAuthorization() async {
         let center = UNUserNotificationCenter.current()
         _ = try? await center.requestAuthorization(options: [.provisional])
-        await registerForRemoteIfEligible()
+        await registerForRemoteNotifications()
     }
 
     /// Shows the system notification prompt, or opens Settings when permission was already decided.
@@ -62,7 +57,7 @@ enum NotificationAuthorizationManager {
         case .notDetermined:
             let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
             if granted {
-                await registerForRemoteIfEligible()
+                await registerForRemoteNotifications()
             }
         default:
             guard let url = URL(string: UIApplication.openSettingsURLString) else { return }

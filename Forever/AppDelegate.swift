@@ -114,21 +114,9 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             )
             let updatedAt = (userInfo["partner_location_updated_at"] as? String).flatMap(parseServerDate) ?? Date()
             writer.set(updatedAt.timeIntervalSince1970, forKey: WidgetDefaultsKey.partnerLocationUpdatedAt, affects: WidgetKind.distance)
-
-            if let miles = doubleValue(from: userInfo["partner_distance"]) ?? distanceFromMyLocation(to: partnerCoordinate, in: writer.defaults) {
-                writer.set((miles * 100).rounded() / 100, forKey: WidgetDefaultsKey.partnerDistance, affects: WidgetKind.distance)
-            }
         }
 
         writer.reload()
-    }
-
-    /// Miles between our cached location and `coordinate`, when ours is known.
-    private static func distanceFromMyLocation(to coordinate: CLLocationCoordinate2D, in defaults: UserDefaults) -> Double? {
-        guard let myLat = defaults.object(forKey: WidgetDefaultsKey.myLatitude) as? Double,
-              let myLon = defaults.object(forKey: WidgetDefaultsKey.myLongitude) as? Double else { return nil }
-        return CLLocation(latitude: myLat, longitude: myLon)
-            .distance(from: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)) / 1609.344
     }
 
     /// Parses Postgres `timestamptz` JSON (ISO 8601, with or without fractional seconds).

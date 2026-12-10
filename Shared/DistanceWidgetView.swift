@@ -7,7 +7,6 @@ import WidgetKit
 
 struct SimpleEntry: TimelineEntry {
     var date: Date
-    let distance: Double
     let noteImage: UIImage?
     let distanceUnit: String
     let myName: String
@@ -23,53 +22,49 @@ struct SimpleEntry: TimelineEntry {
     let mapSnapshot: UIImage?
     /// When the partner last reported their location (server time).
     var partnerLocationUpdatedAt: Date? = nil
+    /// When this device last reported its own location (server time).
+    var myLocationUpdatedAt: Date? = nil
 }
 
 extension SimpleEntry {
     var isKilometers: Bool { distanceUnit == "km" }
 
-    var convertedDistance: Double {
-        isKilometers ? distance * 1.609344 : distance
+    /// Proximity at this entry's date, so scheduled entries age out of "together" on their own.
+    var proximity: CoupleProximity {
+        CoupleProximity(
+            my: myCoordinate,
+            partner: partnerCoordinate,
+            myUpdatedAt: myLocationUpdatedAt,
+            partnerUpdatedAt: partnerLocationUpdatedAt,
+            at: date
+        )
     }
 
-    var distanceUnitLabel: String { isKilometers ? "km" : "mi" }
+    var distanceText: String { proximity.distanceText(isKilometers: isKilometers) }
 
-    /// True when both partners have coordinates and a distance can be shown.
-    var hasDistanceData: Bool {
-        myCoordinate != nil && partnerCoordinate != nil
+    static let togetherText = "Together"
+
+    /// Future dates at which the age label or together state changes, so one reload stays accurate.
+    static func proximityChangeDates(after now: Date, myUpdatedAt: Date?, partnerUpdatedAt: Date?) -> [Date] {
+        CoupleProximity.changeDates(after: now, oldestUpdate: [myUpdatedAt, partnerUpdatedAt].compactMap { $0 }.min())
     }
+}
 
-    /// Whether partners are effectively in the same place (rounds to 0 in the active unit).
-    var isTogether: Bool {
-        hasDistanceData && Int(convertedDistance.rounded()) == 0
-    }
+/// "Together ♥" with an SF Symbol heart, sized to sit inside the distance pill or lock-screen row.
+struct TogetherLabel: View {
+    var font: Font
+    var heartColor: Color = .pink
 
-    /// Lock-screen distance value; -- when unavailable.
-    var lockScreenDistanceText: String {
-        guard hasDistanceData else { return "-- \(distanceUnitLabel)" }
-        return "\(Int(convertedDistance)) \(distanceUnitLabel)"
-    }
-
-    static let togetherMessage = "We're together!"
-
-    /// Distances newer than this are shown without an age label.
-    static let freshLocationInterval: TimeInterval = 60 * 60
-
-    /// Age of the partner's location at this entry's date, e.g. "3h ago"; nil while still fresh.
-    var partnerLocationAge: String? {
-        guard hasDistanceData, let updatedAt = partnerLocationUpdatedAt else { return nil }
-        let age = date.timeIntervalSince(updatedAt)
-        guard age >= Self.freshLocationInterval else { return nil }
-        let hours = Int(age / 3600)
-        return hours < 24 ? "\(hours)h ago" : "\(hours / 24)d ago"
-    }
-
-    /// Future dates at which `partnerLocationAge` changes, so a single reload keeps the label accurate.
-    static func ageLabelChangeDates(after now: Date, updatedAt: Date?) -> [Date] {
-        guard let updatedAt else { return [] }
-        let hourly = (1..<24).map { updatedAt.addingTimeInterval(Double($0) * 3600) }
-        let daily = (1...7).map { updatedAt.addingTimeInterval(Double($0) * 86_400) }
-        return (hourly + daily).filter { $0 > now }
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(SimpleEntry.togetherText)
+            Image(systemName: "heart.fill")
+                .foregroundStyle(heartColor)
+                .imageScale(.small)
+        }
+        .font(font)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Together")
     }
 }
 
@@ -143,16 +138,7 @@ struct DistanceWidgetView: View {
         layoutFamily ?? family
     }
 
-    private var isKilometers: Bool { entry.distanceUnit == "km" }
-    private var convertedDistance: Double {
-        isKilometers ? entry.distance * 1.609344 : entry.distance
-    }
-    private var distanceUnitLabel: String { isKilometers ? "km" : "mi" }
-
-    private var distanceText: String {
-        guard entry.distance > 0 else { return "-- \(distanceUnitLabel)" }
-        return "\(Int(convertedDistance)) \(distanceUnitLabel)"
-    }
+    private var proximity: CoupleProximity { entry.proximity }
 
     private var cleanedMyMessage: String? {
         let value = entry.myMessage?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -181,20 +167,26 @@ struct DistanceWidgetView: View {
     }
 
     private var distancePill: some View {
-        Text(distanceText)
-            .font(ForeverFont.bold(size: 14, relativeTo: .subheadline))
-            .foregroundStyle(.black)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .background(Color.white)
-            .clipShape(Capsule())
-            .shadow(color: .black.opacity(0.12), radius: 4, x: 0, y: 2)
+        Group {
+            if proximity.isTogether {
+                TogetherLabel(font: ForeverFont.bold(size: 14, relativeTo: .subheadline))
+            } else {
+                Text(entry.distanceText)
+                    .font(ForeverFont.bold(size: 14, relativeTo: .subheadline))
+            }
+        }
+        .foregroundStyle(.black)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(Color.white)
+        .clipShape(Capsule())
+        .shadow(color: .black.opacity(0.12), radius: 4, x: 0, y: 2)
     }
 
-    /// "Updated 3h ago" under the distance once the partner's location is stale.
+    /// "Updated 3h ago" under the distance once either location is old.
     @ViewBuilder
     private var freshnessLabel: some View {
-        if let age = entry.partnerLocationAge {
+        if let age = proximity.ageText {
             Text("Updated \(age)")
                 .font(ForeverFont.bold(size: 11, relativeTo: .caption2))
                 .foregroundStyle(.white)
@@ -239,7 +231,7 @@ struct DistanceWidgetView: View {
                     distancePill
                     freshnessLabel
                 }
-                .position(x: geo.size.width / 2, y: anchorY + (entry.partnerLocationAge == nil ? 0 : 8))
+                .position(x: geo.size.width / 2, y: anchorY + (proximity.ageText == nil ? 0 : 8))
 
                 VStack(spacing: 6) {
                     if let message = cleanedMyMessage {

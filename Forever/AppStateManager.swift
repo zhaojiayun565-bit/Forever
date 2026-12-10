@@ -371,14 +371,14 @@ final class AppStateManager {
         let partnerCoordinate = partner.coordinate
         writer.setCoordinate(myCoordinate, latitudeKey: WidgetDefaultsKey.myLatitude, longitudeKey: WidgetDefaultsKey.myLongitude)
         writer.setCoordinate(partnerCoordinate, latitudeKey: WidgetDefaultsKey.partnerLatitude, longitudeKey: WidgetDefaultsKey.partnerLongitude)
-        if let myCoordinate, let partnerCoordinate {
-            let miles = CLLocation(latitude: myCoordinate.latitude, longitude: myCoordinate.longitude)
-                .distance(from: CLLocation(latitude: partnerCoordinate.latitude, longitude: partnerCoordinate.longitude)) / 1609.344
-            writer.set((miles * 100).rounded() / 100, forKey: WidgetDefaultsKey.partnerDistance, affects: WidgetKind.distance)
-        }
         writer.set(
             partner.locationUpdatedAt?.timeIntervalSince1970,
             forKey: WidgetDefaultsKey.partnerLocationUpdatedAt,
+            affects: WidgetKind.distance
+        )
+        writer.set(
+            currentUser?.locationUpdatedAt?.timeIntervalSince1970,
+            forKey: WidgetDefaultsKey.myLocationUpdatedAt,
             affects: WidgetKind.distance
         )
         writer.set(
@@ -569,6 +569,7 @@ final class AppStateManager {
             let personalKeys = [
                 WidgetDefaultsKey.myLatitude,
                 WidgetDefaultsKey.myLongitude,
+                WidgetDefaultsKey.myLocationUpdatedAt,
                 WidgetDefaultsKey.myName,
                 WidgetDefaultsKey.myMessage,
                 WidgetDefaultsKey.myAvatarUrl,

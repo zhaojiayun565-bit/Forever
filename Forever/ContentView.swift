@@ -126,11 +126,15 @@ struct ContentView: View {
                     .tabItem { Label("Me", systemImage: "person.circle.fill") }
             }
             .tint(.pink)
+            .onChange(of: selectedTab, initial: true) { _, tab in
+                state.setMapTabActive(tab == .map)
+            }
             .background {
                 TabBarItemDot(
                     itemIndex: AppTab.map.tabBarIndex,
-                    isVisible: state.hasUnseenMemoryActivity,
-                    refreshToken: selectedTab
+                    isVisible: state.showsMapTabDot,
+                    refreshToken: selectedTab,
+                    color: UIColor(.pink)
                 )
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)

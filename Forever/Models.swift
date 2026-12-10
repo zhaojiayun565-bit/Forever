@@ -161,11 +161,14 @@ nonisolated struct MemoryUnseenActivity: Codable, Hashable, Sendable {
     let isNew: Bool
     /// The partner commented since the user last opened it.
     let hasNewComment: Bool
+    /// Newest of those comments (server time); nil when there are none.
+    let latestCommentAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case memoryId = "memory_id"
         case isNew = "is_new"
         case hasNewComment = "has_new_comment"
+        case latestCommentAt = "latest_comment_at"
     }
 }
 

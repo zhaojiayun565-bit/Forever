@@ -45,6 +45,12 @@ final class AppStateManager {
     var unseenMemoryActivity: [UUID: MemoryUnseenActivity] = [:]
     /// Bumped by each local mark-seen so an older in-flight refresh can't bring a cleared cue back.
     var unseenActivityGeneration = 0
+    /// Unseen-activity keys the Map tab dot was last dismissed for (persisted per user and couple).
+    var mapTabDismissedActivity: Set<String> = []
+    /// User/couple scope `mapTabDismissedActivity` was loaded for.
+    var mapTabDismissalScope: String?
+    /// True while the Map tab is selected; new activity is dismissed as it arrives.
+    var isMapTabActive = false
     /// Set after saving a memory so the map can animate to it; cleared by the map after handling.
     var newlyAddedLocation: NewlyAddedMemoryCoordinate?
     /// Consumed by the map tab after a comment notification is tapped.

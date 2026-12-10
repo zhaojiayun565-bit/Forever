@@ -107,8 +107,6 @@ struct ContentView: View {
                 MapDashboardView()
                     .tag(AppTab.map)
                     .tabItem { Label("Map", systemImage: "map.fill") }
-                    // A blank badge renders as a plain dot.
-                    .badge(state.hasUnseenMemoryActivity ? Text(verbatim: " ") : nil)
 
                 DiscoverQuestionsView()
                     .tag(AppTab.questions)
@@ -125,6 +123,15 @@ struct ContentView: View {
                     .tabItem { Label("Me", systemImage: "person.circle.fill") }
             }
             .tint(.pink)
+            .background {
+                TabBarItemDot(
+                    itemTitle: "Map",
+                    isVisible: state.hasUnseenMemoryActivity,
+                    refreshToken: selectedTab
+                )
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+            }
         }
     }
 

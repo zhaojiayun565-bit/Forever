@@ -2,8 +2,11 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-enum AppTab: Hashable {
+enum AppTab: Hashable, CaseIterable {
     case home, map, questions, me
+
+    /// Position in the tab bar; case order matches the `TabView` order.
+    var tabBarIndex: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
 struct ContentView: View {
@@ -123,6 +126,19 @@ struct ContentView: View {
                     .tabItem { Label("Me", systemImage: "person.circle.fill") }
             }
             .tint(.pink)
+            .onChange(of: selectedTab, initial: true) { _, tab in
+                state.setMapTabActive(tab == .map)
+            }
+            .background {
+                TabBarItemDot(
+                    itemIndex: AppTab.map.tabBarIndex,
+                    isVisible: state.showsMapTabDot,
+                    refreshToken: selectedTab,
+                    color: UIColor(.pink)
+                )
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+            }
         }
     }
 
@@ -136,7 +152,7 @@ struct ContentView: View {
 
     /// Re-registers for remote notifications on launch when the user granted full or provisional permission.
     private func registerForPushIfAuthorized() async {
-        await NotificationAuthorizationManager.registerForRemoteIfEligible()
+        await NotificationAuthorizationManager.registerForRemoteNotifications()
     }
 
     /// Opens the map tab and the memory from a comment notification, once pairing is in place.

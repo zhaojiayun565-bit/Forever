@@ -12,7 +12,7 @@ struct TabBarItemDot: UIViewRepresentable {
     /// Changing this re-checks the attachment (e.g. on tab switches, which rebuild iOS 26 tab buttons).
     var refreshToken: AnyHashable = 0
     var diameter: CGFloat = 8
-    var color: UIColor = .systemRed
+    var color: UIColor = .systemPink
     var newActivityValue = "New activity"
 
     func makeUIView(context: Context) -> TabBarDotProbeView {
@@ -39,7 +39,7 @@ final class TabBarDotProbeView: UIView {
         var isVisible = false
         var refreshToken: AnyHashable = 0
         var diameter: CGFloat = 8
-        var color: UIColor = .systemRed
+        var color: UIColor = .systemPink
         var newActivityValue = ""
     }
 
@@ -205,7 +205,7 @@ final class TabBarDotOverlayView: UIView {
         didSet { setNeedsLayout(); layoutIfNeeded() }
     }
     var diameter: CGFloat = 8
-    var color: UIColor = .systemRed
+    var color: UIColor = .systemPink
     private var dots: [UIView] = []
 
     /// The bar's overlay, created on first use and kept above the bar's own content.

@@ -177,7 +177,15 @@ struct DistanceWidgetView: View {
                 emptyState
             }
         }
-        .modifier(DistanceWidgetBackgroundModifier(mapSnapshot: entry.mapSnapshot))
+        .widgetContainerBackground {
+            if let mapSnapshot = entry.mapSnapshot {
+                Image(uiImage: mapSnapshot)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Color(.systemBackground)
+            }
+        }
     }
 
     private var distancePill: some View {
@@ -292,35 +300,5 @@ struct DistanceWidgetView: View {
         }
 
         return ("map.fill", "Open Forever to refresh your map")
-    }
-}
-
-// MARK: - Background
-
-/// Uses widget container background in the extension; standard background in the main app.
-private struct DistanceWidgetBackgroundModifier: ViewModifier {
-    let mapSnapshot: UIImage?
-
-    @ViewBuilder
-    private var backgroundContent: some View {
-        if let mapSnapshot {
-            Image(uiImage: mapSnapshot)
-                .resizable()
-                .scaledToFill()
-        } else {
-            Color(.systemBackground)
-        }
-    }
-
-    func body(content: Content) -> some View {
-        if Bundle.main.bundleURL.pathExtension == "appex" {
-            content.containerBackground(for: .widget) {
-                backgroundContent
-            }
-        } else {
-            content.background {
-                backgroundContent
-            }
-        }
     }
 }

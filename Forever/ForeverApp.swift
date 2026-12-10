@@ -19,7 +19,13 @@ struct ForeverApp: App {
     init() {
         ForeverFont.configureGlobalAppearance()
         ForeverFont.verifyFontsLoaded()
+        #if DEBUG
+        if !ScreenshotLaunchArgument.isScreenshotMode {
+            SubscriptionManager.configure()
+        }
+        #else
         SubscriptionManager.configure()
+        #endif
         let cache = ImageCache.default
         cache.memoryStorage.config.totalCostLimit = 50 * 1024 * 1024
         cache.diskStorage.config.sizeLimit = 250 * 1024 * 1024
@@ -28,14 +34,42 @@ struct ForeverApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environment(\.font, ForeverFont.body(.body))
-                .environment(appState)
-                .environment(SubscriptionManager.shared)
-                .task {
-                    SubscriptionManager.shared.start()
-                }
+            #if DEBUG
+            if ScreenshotLaunchArgument.isScreenshotMode {
+                screenshotModeContent
+            } else {
+                mainAppContent
+            }
+            #else
+            mainAppContent
+            #endif
         }
         .modelContainer(SharedDatabase.shared)
     }
+    
+    @ViewBuilder
+    private var mainAppContent: some View {
+        ContentView()
+            .environment(\.font, ForeverFont.body(.body))
+            .environment(appState)
+            .environment(SubscriptionManager.shared)
+            .task {
+                SubscriptionManager.shared.start()
+            }
+    }
+    
+    #if DEBUG
+    @ViewBuilder
+    private var screenshotModeContent: some View {
+        if let screenName = ScreenshotLaunchArgument.screenName(),
+           let screen = ScreenshotScreen(rawValue: screenName) {
+            ScreenshotRootView(screen: screen)
+                .environment(\.font, ForeverFont.body(.body))
+        } else {
+            // Default to "us" screen if no valid screen specified
+            ScreenshotRootView(screen: .us)
+                .environment(\.font, ForeverFont.body(.body))
+        }
+    }
+    #endif
 }

@@ -2,7 +2,8 @@ import SwiftUI
 import UIKit
 
 /// Small unread dot on one system tab bar item's icon. `.badge` has a fixed, heavier size, so this
-/// pins a plain dot view to the item's icon: it moves, hides, and animates with the real tab bar.
+/// draws a plain dot over the item's icon in an overlay on the real tab bar: it hides with the bar
+/// and sits outside the item views, whose tint and vibrancy would otherwise recolour it.
 /// Place as a zero-size background of the `TabView`.
 struct TabBarItemDot: UIViewRepresentable {
     /// Position of the item in the tab bar. Its title is read from the bar, so no localized string is needed.
@@ -30,8 +31,8 @@ struct TabBarItemDot: UIViewRepresentable {
     }
 }
 
-/// Invisible view that finds the window's tab bar and keeps dots on every copy of the item's button
-/// (iOS 26+ draws separate selected and unselected copies; iOS 17/18 has one).
+/// Invisible view that finds the window's tab bar and points its dot overlay at every copy of the
+/// item's icon (iOS 26+ draws separate selected and unselected copies; iOS 17/18 has one).
 final class TabBarDotProbeView: UIView {
     struct Configuration: Equatable {
         var itemIndex = 0
@@ -46,7 +47,7 @@ final class TabBarDotProbeView: UIView {
         didSet { scheduleApply() }
     }
 
-    private var dots: [UIView] = []
+    private weak var overlay: TabBarDotOverlayView?
     private weak var markedItem: UITabBarItem?
     private let markedButtons = NSHashTable<UIView>.weakObjects()
 
@@ -72,12 +73,10 @@ final class TabBarDotProbeView: UIView {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in self?.apply() }
     }
 
-    /// Rebuilds the dots and the item's VoiceOver value from scratch; safe to call repeatedly.
+    /// Re-targets the dot overlay and the item's VoiceOver value from scratch; safe to call repeatedly.
     private func apply() {
-        dots.forEach { $0.removeFromSuperview() }
-        dots.removeAll()
-
         guard let window, let tabBar = Self.tabBar(in: window) else {
+            overlay?.anchors = []
             setAccessibilityValue(nil, item: nil, buttons: [])
             return
         }
@@ -91,13 +90,16 @@ final class TabBarDotProbeView: UIView {
         )
         setAccessibilityValue(configuration.isVisible ? configuration.newActivityValue : nil, item: item, buttons: buttons)
 
-        guard configuration.isVisible else { return }
-        for button in buttons {
-            let anchor: UIView = Self.iconView(in: button) ?? button
-            let dot = makeDot(on: anchor, isIcon: anchor !== button)
-            anchor.addSubview(dot)
-            dots.append(dot)
-        }
+        let overlay = TabBarDotOverlayView.attached(to: tabBar)
+        if self.overlay !== overlay { self.overlay?.anchors = [] }
+        self.overlay = overlay
+        overlay.diameter = configuration.diameter
+        overlay.color = configuration.color
+        overlay.anchors = configuration.isVisible
+            ? buttons.map { button in
+                Self.iconView(in: button).map { .init(view: $0, isIcon: true) } ?? .init(view: button, isIcon: false)
+            }
+            : []
     }
 
     /// Sets the value on the bar item (what the system tab bar reports to VoiceOver) and on the
@@ -115,26 +117,6 @@ final class TabBarDotProbeView: UIView {
             button.accessibilityValue = value
             markedButtons.add(button)
         }
-    }
-
-    /// An 8 pt dot centered on the icon's top-right corner; flexible margins keep it there as the icon resizes.
-    private func makeDot(on anchor: UIView, isIcon: Bool) -> UIView {
-        let size = configuration.diameter
-        let dot = UIView()
-        dot.isUserInteractionEnabled = false
-        dot.isAccessibilityElement = false
-        dot.backgroundColor = configuration.color
-        dot.layer.cornerRadius = size / 2
-        let bounds = anchor.bounds
-        let center = isIcon
-            ? CGPoint(x: bounds.maxX - 1, y: bounds.minY + 1)
-            : CGPoint(x: bounds.midX + 14, y: bounds.minY + 6)
-        dot.frame = CGRect(x: center.x - size / 2, y: center.y - size / 2, width: size, height: size)
-        dot.autoresizingMask = isIcon
-            ? [.flexibleLeftMargin, .flexibleBottomMargin]
-            : [.flexibleLeftMargin, .flexibleRightMargin, .flexibleBottomMargin]
-        anchor.clipsToBounds = false
-        return dot
     }
 
     // MARK: - Lookup
@@ -206,5 +188,91 @@ final class TabBarDotProbeView: UIView {
 
     private static func allDescendants(of view: UIView) -> [UIView] {
         view.subviews.flatMap { [$0] + allDescendants(of: $0) }
+    }
+}
+
+/// Transparent top-most layer of the tab bar holding the dots. Being a direct child of the bar keeps
+/// the dots out of the item views' tint, template rendering, and vibrancy, so they stay solid in
+/// every selection state and appearance. Dots follow their icons on every layout pass.
+final class TabBarDotOverlayView: UIView {
+    struct Anchor {
+        weak var view: UIView?
+        /// False when the button has no icon; the dot then sits near the button's top center.
+        let isIcon: Bool
+    }
+
+    var anchors: [Anchor] = [] {
+        didSet { setNeedsLayout(); layoutIfNeeded() }
+    }
+    var diameter: CGFloat = 8
+    var color: UIColor = .systemRed
+    private var dots: [UIView] = []
+
+    /// The bar's overlay, created on first use and kept above the bar's own content.
+    static func attached(to tabBar: UITabBar) -> TabBarDotOverlayView {
+        let overlay = tabBar.subviews.lazy.compactMap { $0 as? TabBarDotOverlayView }.first ?? {
+            let overlay = TabBarDotOverlayView(frame: tabBar.bounds)
+            overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            tabBar.addSubview(overlay)
+            return overlay
+        }()
+        tabBar.bringSubviewToFront(overlay)
+        return overlay
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        accessibilityElementsHidden = true
+        backgroundColor = .clear
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    /// One dot per on-screen icon position; copies stacked at the same spot (iOS 26 selected and
+    /// unselected) share a dot.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        var centers: [CGPoint] = []
+        for anchor in anchors {
+            guard let view = anchor.view, view.window === window, !Self.isHiddenInHierarchy(view) else { continue }
+            let frame = view.convert(view.bounds, to: self)
+            guard frame.intersects(bounds) else { continue }
+            let center = anchor.isIcon
+                ? CGPoint(x: frame.maxX - 1, y: frame.minY + 1)
+                : CGPoint(x: frame.midX + 14, y: frame.minY + 6)
+            if !centers.contains(where: { hypot($0.x - center.x, $0.y - center.y) < 4 }) {
+                centers.append(center)
+            }
+        }
+
+        while dots.count < centers.count { dots.append(makeDot()) }
+        while dots.count > centers.count { dots.removeLast().removeFromSuperview() }
+        for (dot, center) in zip(dots, centers) {
+            dot.backgroundColor = color
+            dot.layer.cornerRadius = diameter / 2
+            dot.frame = CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
+        }
+    }
+
+    private func makeDot() -> UIView {
+        let dot = UIView()
+        dot.isUserInteractionEnabled = false
+        dot.isAccessibilityElement = false
+        addSubview(dot)
+        return dot
+    }
+
+    /// True when the view or an ancestor is hidden or fully transparent.
+    private static func isHiddenInHierarchy(_ view: UIView) -> Bool {
+        var current: UIView? = view
+        while let candidate = current {
+            if candidate.isHidden || candidate.alpha < 0.01 { return true }
+            current = candidate.superview
+        }
+        return false
     }
 }

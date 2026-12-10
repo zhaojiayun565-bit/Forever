@@ -131,7 +131,10 @@ struct MemoryDetailView: View {
                 dismiss()
             }
         }
-        .sheet(isPresented: $showingComments) {
+        // Comments that arrived while the thread was open count as seen.
+        .sheet(isPresented: $showingComments, onDismiss: {
+            Task { await state.markMemorySeen(memory) }
+        }) {
             MemoryCommentsSheet(memoryId: memory.id, realtime: state.realtime)
                 .environment(state)
                 .presentationDetents([.medium, .large])
@@ -141,6 +144,7 @@ struct MemoryDetailView: View {
             if initiallyShowComments, canComment {
                 showingComments = true
             }
+            await state.markMemorySeen(memory)
         }
     }
 

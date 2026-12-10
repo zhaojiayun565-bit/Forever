@@ -41,6 +41,10 @@ final class AppStateManager {
     /// Locally cached profile photo (App Group file); kept in sync after pick/upload.
     var myAvatarImage: UIImage?
     var memories: [CoupleMemory] = []
+    /// Partner memories / comments the signed-in user hasn't opened, keyed by memory id.
+    var unseenMemoryActivity: [UUID: MemoryUnseenActivity] = [:]
+    /// Bumped by each local mark-seen so an older in-flight refresh can't bring a cleared cue back.
+    var unseenActivityGeneration = 0
     /// Set after saving a memory so the map can animate to it; cleared by the map after handling.
     var newlyAddedLocation: NewlyAddedMemoryCoordinate?
     /// Consumed by the map tab after a comment notification is tapped.
@@ -79,6 +83,8 @@ final class AppStateManager {
                     // scenePhase `.active` handler), then refresh partner + widgets.
                     startCoupleListeners()
                     await syncAndRefreshWidgets()
+                    // Loads before the Map tab is opened so its unseen badge shows at launch.
+                    await loadMemories()
                 } else {
                     syncMyWidgetDefaults()
                     startCoupleLinkListener()
@@ -194,6 +200,7 @@ final class AppStateManager {
         } catch {
             Log.app.error("Failed to fetch memories: \(String(describing: error))")
         }
+        await refreshUnseenMemoryActivity()
     }
 
     /// Stages the onboarding first memory locally until the user signs in with Apple.

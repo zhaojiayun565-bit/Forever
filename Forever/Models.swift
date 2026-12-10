@@ -154,6 +154,21 @@ nonisolated struct MemoryComment: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+/// Row from `unseen_memory_activity()`: what's new on a shared memory for the signed-in user.
+nonisolated struct MemoryUnseenActivity: Codable, Hashable, Sendable {
+    let memoryId: UUID
+    /// The partner added this memory and the user hasn't opened it.
+    let isNew: Bool
+    /// The partner commented since the user last opened it.
+    let hasNewComment: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case memoryId = "memory_id"
+        case isNew = "is_new"
+        case hasNewComment = "has_new_comment"
+    }
+}
+
 // MARK: - Questions
 
 /// Row in `question_categories`.

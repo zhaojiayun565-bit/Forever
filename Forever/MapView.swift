@@ -15,7 +15,11 @@ struct MapDashboardView: View {
                 Map(position: $position) {
                     ForEach(state.memories) { memory in
                         Annotation("", coordinate: memory.coordinate) {
-                            MemoryMapPinLabel(imageURL: memory.imageUrls.first, note: memory.note)
+                            MemoryMapPinLabel(
+                                imageURL: memory.imageUrls.first,
+                                note: memory.note,
+                                unseenCue: MemoryUnseenCue(state.unseenActivity(for: memory))
+                            )
                                 .contentShape(Rectangle())
                                 .onTapGesture {
                                     openCommentsOnAppear = false

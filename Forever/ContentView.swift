@@ -107,6 +107,8 @@ struct ContentView: View {
                 MapDashboardView()
                     .tag(AppTab.map)
                     .tabItem { Label("Map", systemImage: "map.fill") }
+                    // A blank badge renders as a plain dot.
+                    .badge(state.hasUnseenMemoryActivity ? Text(verbatim: " ") : nil)
 
                 DiscoverQuestionsView()
                     .tag(AppTab.questions)

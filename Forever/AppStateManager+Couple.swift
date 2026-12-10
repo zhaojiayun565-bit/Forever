@@ -58,6 +58,16 @@ extension AppStateManager {
             }
         }
 
+        // Comments have no couple_id to filter on; RLS limits delivery to this couple's memories.
+        realtime.start("couple-memory-comments-\(couple.id)") { [weak self] channel in
+            let inserts = channel.postgresChange(InsertAction.self, schema: "public", table: DB.memoryComments)
+            return {
+                for await _ in inserts {
+                    await self?.refreshUnseenMemoryActivity()
+                }
+            }
+        }
+
         // Delete events can't be filtered server-side; match the couple id client-side.
         realtime.start("couple-status-\(couple.id)") { [weak self] channel in
             let deletes = channel.postgresChange(DeleteAction.self, schema: "public", table: "couples")
@@ -80,6 +90,7 @@ extension AppStateManager {
         currentCouple = nil
         partnerProfile = nil
         memories.removeAll()
+        unseenMemoryActivity = [:]
         clearPartnerWidgetData()
         WidgetCenter.shared.reloadAllTimelines()
         startCoupleLinkListener()

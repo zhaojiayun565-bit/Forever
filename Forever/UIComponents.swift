@@ -164,11 +164,93 @@ struct BouncingTooltip: View {
     }
 }
 
+/// What's new on a map memory for the viewer: drives the accent ring and comment badge on its pin.
+enum MemoryUnseenCue: Equatable {
+    case newMemory
+    /// New comment on a memory: ring plus a comment-bubble badge.
+    case newComment
+
+    init?(_ activity: MemoryUnseenActivity?) {
+        guard let activity else { return nil }
+        if activity.hasNewComment {
+            self = .newComment
+        } else if activity.isNew {
+            self = .newMemory
+        } else {
+            return nil
+        }
+    }
+
+    var accessibilityValue: String {
+        switch self {
+        case .newMemory: "New memory"
+        case .newComment: "New comment"
+        }
+    }
+}
+
+/// Accent ring around a pin thumbnail; a soft halo ripples out a few times when it appears.
+struct UnseenPulseRing: View {
+    var accent: Color = .pink
+    let diameter: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isShown = false
+    @State private var isRippling = false
+
+    var body: some View {
+        ZStack {
+            if !reduceMotion {
+                Circle()
+                    .stroke(accent.opacity(0.6), lineWidth: 2)
+                    .scaleEffect(isRippling ? 1.4 : 1)
+                    .opacity(isRippling ? 0 : 1)
+            }
+            Circle()
+                .strokeBorder(accent, lineWidth: 3)
+        }
+        .frame(width: diameter, height: diameter)
+        .opacity(isShown ? 1 : 0)
+        .scaleEffect(isShown || reduceMotion ? 1 : 0.9)
+        .allowsHitTesting(false)
+        .onAppear {
+            withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.4, bounce: 0.3)) {
+                isShown = true
+            }
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 1.6).repeatCount(3, autoreverses: false).delay(0.2)) {
+                isRippling = true
+            }
+        }
+    }
+}
+
+/// Small accent badge with a comment bubble, marking a memory with a new comment.
+struct CommentBadge: View {
+    var accent: Color = .pink
+    var size: CGFloat = 22
+
+    var body: some View {
+        Image(systemName: "bubble.left.fill")
+            .font(.system(size: size * 0.45, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(accent, in: Circle())
+            .overlay(Circle().stroke(Color.white, lineWidth: 2))
+            .shadow(color: .black.opacity(0.2), radius: 2, x: 0, y: 1)
+            .allowsHitTesting(false)
+    }
+}
+
 /// Map annotation label: circular photo thumbnail and optional note capsule.
 struct MemoryMapPinLabel: View {
     var image: UIImage?
     var imageURL: URL?
     let note: String?
+    /// Unseen partner activity; shows the accent ring (and comment badge for new comments).
+    var unseenCue: MemoryUnseenCue?
+
+    private static let thumbnailSize: CGFloat = 56
 
     init(image: UIImage, note: String?) {
         self.image = image
@@ -176,10 +258,11 @@ struct MemoryMapPinLabel: View {
         self.note = note
     }
 
-    init(imageURL: URL?, note: String?) {
+    init(imageURL: URL?, note: String?, unseenCue: MemoryUnseenCue? = nil) {
         self.image = nil
         self.imageURL = imageURL
         self.note = note
+        self.unseenCue = unseenCue
     }
 
     private var displayNote: String? {
@@ -204,6 +287,8 @@ struct MemoryMapPinLabel: View {
                     .frame(maxWidth: 140, alignment: .leading)
             }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(unseenCue?.accessibilityValue ?? "")
     }
 
     @ViewBuilder
@@ -225,10 +310,24 @@ struct MemoryMapPinLabel: View {
                 Color.pink.opacity(0.3)
             }
         }
-        .frame(width: 56, height: 56)
+        .frame(width: Self.thumbnailSize, height: Self.thumbnailSize)
         .clipShape(Circle())
         .overlay(Circle().stroke(Color.white, lineWidth: 3.5))
         .shadow(color: .black.opacity(0.3), radius: 6, x: 0, y: 3)
+        .overlay {
+            if unseenCue != nil {
+                UnseenPulseRing(diameter: Self.thumbnailSize + 10)
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if unseenCue == .newComment {
+                CommentBadge()
+                    .offset(x: 6, y: -6)
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .animation(.smooth(duration: 0.3), value: unseenCue)
     }
 }
 
